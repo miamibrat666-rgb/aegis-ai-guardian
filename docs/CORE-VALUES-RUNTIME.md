@@ -31,11 +31,18 @@ If enforcement is enabled but configuration or the bundle is invalid, AEGIS fail
 Use an offline trusted workstation. Generate an Ed25519 key pair with OpenSSL (do not put the private key in Git, CI, Render environment variables, or the running service):
 
 ```sh
+umask 077
 openssl genpkey -algorithm ED25519 -out aegis-core-values-private.pem
-openssl pkey -in aegis-core-values-private.pem -pubout -out aegis-core-values-public.pem
+chmod 600 aegis-core-values-private.pem
 ```
 
-The public key is exported in PEM form for operators. The runtime configuration expects the raw 32-byte public key encoded as base64; derive it from the PEM using a reviewed local provisioning utility before configuring the host. Never paste the private key into ChatGPT or a hosted service.
+From a trusted offline checkout of the repository, sign the fixed core values and print the raw public key in the runtime-ready base64 format:
+
+```sh
+python scripts/sign-core-values.py --private-key aegis-core-values-private.pem --key-id aegis-root-2026 --version 1 --output aegis/core-values.bundle.json
+```
+
+The command prints the public key as base64. Pin that value in the host environment as the value for `AEGIS_CORE_VALUES_TRUSTED_KEYS`, for example `{"aegis-root-2026":"<printed-public-key>"}`. Copy only the signed bundle and public key to the runtime host. Never copy, paste, or upload the private key to GitHub, ChatGPT, CI, Render, or the running service.
 
 A signed bundle has this structure:
 
