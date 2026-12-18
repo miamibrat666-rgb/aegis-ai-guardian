@@ -69,3 +69,11 @@ def test_input_is_not_mutated_and_bad_hash_is_rejected():
     assert result["valid"] is False
     assert result["reason"] == "entry_hash_mismatch"
     assert original[0]["entry_hash"] == make_chain()[0]["entry_hash"]
+
+
+def test_unexpected_fields_are_rejected():
+    chain = make_chain()
+    chain[0]["unhashed_extra"] = "must not be ignored"
+    result = verify_chain(chain)
+    assert result["valid"] is False
+    assert result["reason"] == "unexpected_record_fields"
