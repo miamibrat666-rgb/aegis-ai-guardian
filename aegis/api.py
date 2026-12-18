@@ -312,6 +312,7 @@ def list_monitor_alerts(
 
 
 from .threat_intel import ThreatFeedError, fetch_cisa_kev, query_osv
+from .inventory import correlate_inventory
 
 
 class OsvQueryRequest(BaseModel):
@@ -328,6 +329,27 @@ def threat_intel_kev(
     _enforce_rate_limit(rate_key)
     try:
         return fetch_cisa_kev()
+    except ThreatFeedError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+class InventoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    packages: list[dict] = Field(min_length=1, max_length=50)
+
+
+@app.post("/v1/threat-intel/inventory")
+def threat_intel_inventory(
+    request: InventoryRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Correlate an explicitly supplied package inventory with OSV and CISA KEV."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    try:
+        osv = query_osv(request.packages)
+        kev = fetch_cisa_kev()
+        return correlate_inventory(request.packages, osv, kev)
     except ThreatFeedError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
