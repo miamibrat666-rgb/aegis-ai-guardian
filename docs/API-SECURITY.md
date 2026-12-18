@@ -1,0 +1,44 @@
+# AEGIS API security baseline
+
+This is a defensive prototype, not a certified security product. It inspects only
+text explicitly submitted by an authorized integrating client.
+
+## Controls in the API
+
+- Bearer authentication is mandatory; the server refuses inspection unless
+  `AEGIS_API_KEY` is configured with at least 32 characters.
+- The key is compared with a constant-time comparison. Rate-limit state stores
+  only a SHA-256 identifier, never the raw key.
+- A per-key in-memory limit allows 60 inspection requests per 60 seconds.
+- Request bodies are limited to 128 KB and submitted text to 100,000 characters.
+- Trusted Host middleware rejects unexpected Host headers. Set
+  `AEGIS_ALLOWED_HOSTS` to a comma-separated allowlist when using a custom domain.
+- Security response headers disable content sniffing, framing, and caching.
+- API documentation routes are disabled in the public service.
+- The hosted API does not automatically isolate the entire shared service when
+  a critical pattern matches. It returns a BLOCK decision instead, preventing
+  one caller from trivially causing a persistent service-wide denial of service.
+- Raw submitted text is not written to the AEGIS audit log; the prototype stores
+  a text hash and decision metadata.
+
+## Important limitations before public or emergency use
+
+- The in-memory rate limiter resets on restart and is not shared across multiple
+  instances. Add a shared Redis/Valkey limiter before scaling horizontally.
+- All clients currently share one API key. Issue individual client credentials,
+  support rotation/revocation, and audit access before onboarding multiple users.
+- TLS is provided by the hosting platform; never send API keys over plain HTTP.
+- Do not place secrets in Git, browser JavaScript, mobile apps, public issue
+  reports, or chat. Browser/mobile clients should call through a trusted backend.
+- Add independent penetration testing, dependency scanning, backup/restore
+  drills, alerting, and a documented incident-response process before production.
+- A pattern match is not proof of intent or identity. Human review is required
+  for serious escalations. This API does not automatically contact law enforcement.
+- The free hosting tier may sleep or be unavailable. It is not suitable for
+  emergency response or safety-critical reliance.
+
+## Operator setup
+
+In the Render service environment, set `AEGIS_API_KEY` to a randomly generated
+secret with at least 32 characters. Keep it private and rotate it if exposed.
+For a custom hostname, set `AEGIS_ALLOWED_HOSTS` to include that exact host.
