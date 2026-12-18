@@ -75,7 +75,7 @@ class CoreValuesIntegrity:
             "1", "true", "yes"
         }:
             return None
-        state_dir = Path(os.getenv("AEGIS_STATE_DIR", ".aegis"))
+        state_dir = Path(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
         raw_keys = os.getenv("AEGIS_CORE_VALUES_TRUSTED_KEYS", "")
         try:
             keys = json.loads(raw_keys)
