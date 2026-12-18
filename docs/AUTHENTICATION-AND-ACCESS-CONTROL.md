@@ -103,3 +103,28 @@ Record security-relevant events such as successful/failed authentication, passke
 ## Explicit limitations
 
 This document is a target design, not a certification or deployed control. It does not create user accounts, configure an identity provider, enable passkeys, change Render settings, issue/revoke credentials, or alter production behavior. No provider has been selected and no paid service may be provisioned without explicit budget approval.
+
+
+## Zero-cost provider assessment (December 2026)
+
+The operator has required a hard $0 monthly budget. Do not start a paid trial, enter a payment method, create billable resources, or silently upgrade a plan.
+
+Options reviewed against the current public plan/documentation:
+
+- **Auth0 Free:** currently advertises $0, up to 25,000 monthly active users, and passkeys/passwordless authentication. However, its pricing places Pro MFA in paid plans, and free-plan behavior does not establish that AEGIS can enforce passkey-only login for privileged administrators. Treat it as a prototype candidate only, not as meeting the required privileged-login assurance without a verified tenant-level enforcement test.
+- **Supabase Free:** currently advertises 50,000 monthly active users and basic MFA, but its passkey feature is explicitly experimental. Free projects may pause after a week of inactivity, so it is not an appropriate unqualified production identity dependency.
+- **Keycloak:** open-source and supports WebAuthn/passkeys with configurable passwordless policies. The software license has no subscription fee, but a continuously available, securely maintained host and durable storage are still required. A free license does not mean free reliable hosting.
+
+### Zero-cost decision
+
+Do not connect a provider or change production login yet. Use **Keycloak as the first isolated development/evaluation candidate** because it provides control over WebAuthn passwordless policy without tying AEGIS to a paid identity subscription. This is not approval to deploy it publicly. First prove it can enforce user-verified passkeys, privileged-role policy, secure recovery, and OIDC access-token validation in a disposable local/CI environment. If a continuously available $0 host cannot be verified, keep it in test only and do not represent AEGIS as having production passkey login.
+
+Auth0 Free and Supabase Free remain alternatives only if a test proves that their exact free-tier controls meet the privileged passkey-only requirement and the plan remains $0. Do not weaken the privileged authentication policy merely to fit a provider's free tier.
+
+Official references:
+- Auth0 pricing and included passkeys: https://auth0.com/pricing and https://auth0.com/faq
+- Supabase passkeys (experimental): https://supabase.com/docs/guides/auth/passkeys
+- Supabase free-tier limits: https://supabase.com/pricing
+- Keycloak passkey support: https://www.keycloak.org/docs/latest/server_admin/
+
+No account, tenant, provider, database, or hosting service has been created or connected. This assessment is a proposal; all production rollout gates above still apply.
