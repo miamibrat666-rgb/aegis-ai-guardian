@@ -43,3 +43,10 @@ The [AEGIS Ethical Intervention Protocol](docs/ETHICAL-INTERVENTION.md) defines
 core values and a portable safety notice that participating AI systems can
 integrate to refuse harmful assistance and redirect users safely. It is an
 opt-in integration standard, not a way to remotely command unrelated AI systems.
+
+
+## Self-check safety net
+
+The authenticated API includes [self-check and limited self-repair](docs/SELF-CHECK.md).
+It can report runtime/storage readiness and, with separate operator approval,
+repair only the local state directory. It cannot rewrite its own safety policy.
