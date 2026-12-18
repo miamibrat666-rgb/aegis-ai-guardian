@@ -4,6 +4,7 @@ Only inspect text explicitly submitted by an integrating client. This API is
 not a universal safeguard, threat attribution system, or emergency service.
 """
 import hashlib
+import json
 import hmac
 import os
 import threading
@@ -175,6 +176,25 @@ def _authorize(authorization: Optional[str]) -> str:
     return hashlib.sha256(expected.encode("utf-8")).hexdigest()
 
 
+
+def _authorize_monitor_source(
+    authorization: Optional[str], source_id: str, source_token: Optional[str]
+) -> str:
+    """Require both the service credential and a source-bound connector token."""
+    _authorize(authorization)
+    raw = os.getenv("AEGIS_MONITOR_SOURCE_KEYS", "")
+    try:
+        source_keys = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        source_keys = {}
+    expected = source_keys.get(source_id) if isinstance(source_keys, dict) else None
+    if not isinstance(expected, str) or len(expected) < 32:
+        raise HTTPException(status_code=503, detail="Source-specific monitoring credentials are not configured.")
+    if not source_token or not hmac.compare_digest(source_token, expected):
+        raise HTTPException(status_code=401, detail="Valid source-specific monitoring credential required.")
+    return hashlib.sha256((source_id + ":" + expected).encode("utf-8")).hexdigest()
+
+
 def _enforce_rate_limit(key: str) -> None:
     now = time.monotonic()
     cutoff = now - RATE_LIMIT_WINDOW_SECONDS
@@ -266,9 +286,10 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
 def ingest_monitor_event(
     request: MonitorEvent,
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
+    source_token: Optional[str] = Header(default=None, alias="X-AEGIS-Source-Token"),
 ):
-    """Ingest normalized metadata from an authorized, read-only telemetry connector."""
-    rate_key = _authorize(authorization)
+    """Ingest metadata only from a connector authenticated for this source ID."""
+    rate_key = _authorize_monitor_source(authorization, request.source_id, source_token)
     _enforce_rate_limit(rate_key)
     try:
         return _monitor.ingest(request)

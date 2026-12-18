@@ -57,6 +57,23 @@ def test_duplicate_event_is_not_processed_twice():
     assert monitor.list_alerts()["count"] == 1
 
 
+def test_same_event_id_from_different_sources_is_not_suppressed():
+    monitor = ReadOnlyMonitor()
+    first_event = _event("shared-event-001", "malware_detected")
+    second_event = first_event.model_copy(update={
+        "source_id": "connector-b",
+        "asset_ref": "asset-ref-02",
+    })
+
+    first = monitor.ingest(first_event)
+    second = monitor.ingest(second_event)
+
+    assert first["accepted"] is True
+    assert second["accepted"] is True
+    assert first["alert"]["alert_id"] != second["alert"]["alert_id"]
+    assert monitor.list_alerts()["count"] == 2
+
+
 def test_rejects_naive_timestamp():
     with pytest.raises(ValueError):
         _event("naive-001", occurred_at=datetime.now())
@@ -87,9 +104,10 @@ def test_monitor_api_requires_bearer_token(monkeypatch):
 
 def test_monitor_api_ingests_and_lists_alerts(monkeypatch):
     monkeypatch.setenv("AEGIS_API_KEY", "m" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "p" * 40 + '"}')
     monkeypatch.setattr(api, "_monitor", ReadOnlyMonitor())
     client = TestClient(api.app)
-    headers = {"Authorization": "Bearer " + "m" * 40}
+    headers = {"Authorization": "Bearer " + "m" * 40, "X-AEGIS-Source-Token": "p" * 40}
     event = {
         "event_id": "api-malware-001",
         "source_id": "connector-a",
@@ -107,8 +125,50 @@ def test_monitor_api_ingests_and_lists_alerts(monkeypatch):
     assert listed.json()["automatic_actions"] is False
 
 
+def test_monitor_api_rejects_missing_source_credential(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "r" * 40)
+    monkeypatch.delenv("AEGIS_MONITOR_SOURCE_KEYS", raising=False)
+    client = TestClient(api.app)
+    event = {
+        "event_id": "api-source-auth-001",
+        "source_id": "connector-a",
+        "sector": "water",
+        "asset_ref": "asset-ref-04",
+        "event_type": "telemetry_gap",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+    }
+    response = client.post(
+        "/v1/monitor/events", json=event,
+        headers={"Authorization": "Bearer " + "r" * 40},
+    )
+    assert response.status_code == 503
+
+
+def test_monitor_api_rejects_wrong_source_credential(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "t" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "u" * 40 + '"}')
+    client = TestClient(api.app)
+    event = {
+        "event_id": "api-source-auth-002",
+        "source_id": "connector-a",
+        "sector": "water",
+        "asset_ref": "asset-ref-05",
+        "event_type": "telemetry_gap",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+    }
+    response = client.post(
+        "/v1/monitor/events", json=event,
+        headers={
+            "Authorization": "Bearer " + "t" * 40,
+            "X-AEGIS-Source-Token": "wrong",
+        },
+    )
+    assert response.status_code == 401
+
+
 def test_monitor_api_rejects_raw_log_fields(monkeypatch):
     monkeypatch.setenv("AEGIS_API_KEY", "n" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "q" * 40 + '"}')
     monkeypatch.setattr(api, "_monitor", ReadOnlyMonitor())
     client = TestClient(api.app)
     event = {
@@ -123,6 +183,6 @@ def test_monitor_api_rejects_raw_log_fields(monkeypatch):
     response = client.post(
         "/v1/monitor/events",
         json=event,
-        headers={"Authorization": "Bearer " + "n" * 40},
+        headers={"Authorization": "Bearer " + "n" * 40, "X-AEGIS-Source-Token": "q" * 40},
     )
     assert response.status_code == 422
