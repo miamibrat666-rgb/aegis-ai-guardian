@@ -15,6 +15,8 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .federation_storage import PostgresFederationStore
+
 router = APIRouter()
 _lock = threading.Lock()
 _advisories = []
@@ -24,6 +26,13 @@ _MAX_NONCES = 10000
 _MAX_TTL_SECONDS = 24 * 60 * 60
 _CLOCK_SKEW_SECONDS = 300
 _NONCE_TTL_SECONDS = 600
+
+
+def _database_store():
+    """Return durable storage when configured; otherwise use local test memory."""
+    if os.getenv("DATABASE_URL"):
+        return PostgresFederationStore()
+    return None
 
 
 class AdvisorySubmission(BaseModel):
@@ -89,17 +98,26 @@ def _verify_signature(node_id: str, secret: str, body: bytes, timestamp: Optiona
     if not signature or not hmac.compare_digest(signature.lower(), expected):
         raise HTTPException(status_code=401, detail="Invalid request signature.")
 
-    now_float = time.time()
-    with _lock:
-        expired = [key for key, expiry in _seen_nonces.items() if expiry <= now_float]
-        for key in expired:
-            _seen_nonces.pop(key, None)
-        nonce_key = (node_id, nonce)
-        if nonce_key in _seen_nonces:
+    store = _database_store()
+    if store is not None:
+        try:
+            consumed = store.consume_nonce(node_id, nonce, _NONCE_TTL_SECONDS)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Durable replay protection is temporarily unavailable.")
+        if not consumed:
             raise HTTPException(status_code=409, detail="Request nonce has already been used.")
-        if len(_seen_nonces) >= _MAX_NONCES:
-            raise HTTPException(status_code=503, detail="Replay-protection capacity reached.")
-        _seen_nonces[nonce_key] = now_float + _NONCE_TTL_SECONDS
+    else:
+        now_float = time.time()
+        with _lock:
+            expired = [key for key, expiry in _seen_nonces.items() if expiry <= now_float]
+            for key in expired:
+                _seen_nonces.pop(key, None)
+            nonce_key = (node_id, nonce)
+            if nonce_key in _seen_nonces:
+                raise HTTPException(status_code=409, detail="Request nonce has already been used.")
+            if len(_seen_nonces) >= _MAX_NONCES:
+                raise HTTPException(status_code=503, detail="Replay-protection capacity reached.")
+            _seen_nonces[nonce_key] = now_float + _NONCE_TTL_SECONDS
 
 
 @router.post("/v1/network/advisories")
@@ -140,10 +158,17 @@ async def submit_advisory(
         "status": "unverified",
         "received_at": now,
     }
-    with _lock:
-        _advisories.append(record)
-        if len(_advisories) > _MAX_ADVISORIES:
-            del _advisories[:-_MAX_ADVISORIES]
+    store = _database_store()
+    if store is not None:
+        try:
+            store.save_advisory(record)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Durable advisory storage is temporarily unavailable.")
+    else:
+        with _lock:
+            _advisories.append(record)
+            if len(_advisories) > _MAX_ADVISORIES:
+                del _advisories[:-_MAX_ADVISORIES]
     return {"accepted": True, "status": "unverified", "advisory_id": record["advisory_id"]}
 
 
@@ -157,15 +182,23 @@ def list_advisories(
     """Fetch active advisories; recipients must independently validate them."""
     _node_secret(node_id, authorization)
     now = int(time.time())
-    with _lock:
-        active = [
-            item.copy() for item in _advisories
-            if item["expires_at"] > now and item["received_at"] > since
-        ]
-    active.sort(key=lambda item: (item["received_at"], item["advisory_id"]))
+    store = _database_store()
+    if store is not None:
+        try:
+            active = store.list_advisories(since, limit, now)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Durable advisory storage is temporarily unavailable.")
+    else:
+        with _lock:
+            active = [
+                item.copy() for item in _advisories
+                if item["expires_at"] > now and item["received_at"] > since
+            ]
+        active.sort(key=lambda item: (item["received_at"], item["advisory_id"]))
+        active = active[-limit:]
     return {
-        "items": active[-limit:],
-        "count": min(len(active), limit),
+        "items": active,
+        "count": len(active),
         "notice": "Advisories are unverified signals, not proof, commands, or authorization to act.",
     }
 
@@ -179,12 +212,29 @@ def network_status():
     except (TypeError, json.JSONDecodeError):
         nodes = {}
     count = sum(1 for value in nodes.values() if isinstance(value, str) and len(value) >= 32) if isinstance(nodes, dict) else 0
-    with _lock:
-        active = sum(1 for item in _advisories if item["expires_at"] > int(time.time()))
+    store = _database_store()
+    if store is not None:
+        try:
+            active = store.active_count(int(time.time()))
+            mode = "postgresql_persistent_coordinator"
+            durability = "postgresql"
+            database_status = "connected"
+        except Exception:
+            active = None
+            mode = "postgresql_persistent_coordinator"
+            durability = "postgresql_configured_unavailable"
+            database_status = "unavailable"
+    else:
+        with _lock:
+            active = sum(1 for item in _advisories if item["expires_at"] > int(time.time()))
+        mode = "experimental_in_memory_coordinator"
+        durability = "memory_only"
+        database_status = "not_configured"
     return {
-        "mode": "experimental_in_memory_coordinator",
+        "mode": mode,
         "configured_member_nodes": count,
         "active_advisories": active,
-        "durability": "memory_only",
+        "durability": durability,
+        "database_status": database_status,
         "automatic_remote_actions": False,
     }
