@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
+from .self_check import run_self_check, repair_state_storage
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -52,6 +53,10 @@ RATE_LIMIT_REQUESTS = 60
 RATE_LIMIT_WINDOW_SECONDS = 60
 _rate_lock = threading.Lock()
 _rate_events = {}
+
+
+class RepairRequest(BaseModel):
+    confirm: bool = Field(description="Explicit operator confirmation for the limited storage repair")
 
 
 class InspectionRequest(BaseModel):
@@ -146,3 +151,35 @@ def inspect(
         rule_id=result.rule_id,
         reason=result.reason,
     )
+
+
+@app.get("/v1/self-check")
+def self_check(authorization: Optional[str] = Header(default=None, alias="Authorization")):
+    """Authenticated operational check; returns statuses, never secret values."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    return run_self_check(
+        os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
+        api_key_configured=len(os.getenv("AEGIS_API_KEY", "")) >= 32,
+    )
+
+
+@app.post("/v1/self-repair")
+def self_repair(
+    request: RepairRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+    repair_approval: Optional[str] = Header(default=None, alias="X-AEGIS-Repair-Approval"),
+):
+    """Human-approved, narrowly scoped repair of AEGIS local state storage only."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    expected = os.getenv("AEGIS_REPAIR_APPROVAL_TOKEN", "")
+    if len(expected) < 32:
+        raise HTTPException(status_code=503, detail="Repair approval is not configured.")
+    if not request.confirm or not repair_approval or not hmac.compare_digest(repair_approval, expected):
+        raise HTTPException(status_code=403, detail="Explicit authorized repair approval required.")
+    try:
+        result = repair_state_storage(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
+    except RuntimeError:
+        raise HTTPException(status_code=500, detail="The approved storage repair did not succeed.")
+    return result
