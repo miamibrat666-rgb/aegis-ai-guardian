@@ -7,7 +7,10 @@ never writes or prints the private key; it prints the public key for pinning.
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
+import stat
+import tempfile
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -28,6 +31,8 @@ def main():
     key_path = Path(args.private_key)
     if key_path.is_symlink():
         parser.error("private-key path must not be a symlink")
+    if os.name == "posix" and stat.S_IMODE(key_path.stat().st_mode) & 0o077:
+        parser.error("private-key permissions must be owner-only (chmod 600)")
     private_key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
     if not isinstance(private_key, Ed25519PrivateKey):
         parser.error("private key must be Ed25519")
