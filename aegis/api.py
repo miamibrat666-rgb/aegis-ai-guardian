@@ -135,7 +135,13 @@ class CoreValuesIntegrityMiddleware:
                         "detail": "AEGIS is isolated because core-values integrity is not verified."
                     },
                     status_code=503,
-                    headers={"Cache-Control": "no-store"},
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
+                        "X-Frame-Options": "DENY",
+                        "Referrer-Policy": "no-referrer",
+                        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+                    },
                 )
                 await response(scope, receive, send)
                 return
