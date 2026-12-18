@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
+from .core_values import CoreValuesIntegrity
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
 from .monitor import MonitorEvent, monitor as _monitor
@@ -139,6 +140,7 @@ _rate_events = {}
 _guardian = Guardian(
     state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
     auto_isolate=False,
+    core_values_guard=CoreValuesIntegrity.from_environment(),
 )
 
 
