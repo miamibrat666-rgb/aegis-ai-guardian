@@ -37,6 +37,9 @@ class EventType(str, Enum):
     SUSPICIOUS_OUTBOUND_TRAFFIC = "suspicious_outbound_traffic"
     SECURITY_CONTROL_DISABLED = "security_control_disabled"
     HIGH_VOLUME_AUTOMATED_ACTIVITY = "high_volume_automated_activity"
+    WEB_SERVER_PROCESS_ANOMALY = "web_server_process_anomaly"
+    UNPATCHED_CRITICAL_ASSET = "unpatched_critical_asset"
+    LATERAL_MOVEMENT_INDICATOR = "lateral_movement_indicator"
 
 
 class MonitorEvent(BaseModel):
@@ -177,6 +180,18 @@ class ReadOnlyMonitor:
             EventType.HIGH_VOLUME_AUTOMATED_ACTIVITY: (
                 "HIGH", 0.85, "high_volume_automated_activity",
                 "A burst of automated activity was reported; correlate authentication, application, and endpoint telemetry.",
+            ),
+            EventType.WEB_SERVER_PROCESS_ANOMALY: (
+                "CRITICAL", 0.95, "web_server_process_anomaly",
+                "Unusual web-server worker or child-process behavior was reported; preserve evidence and investigate using approved endpoint telemetry.",
+            ),
+            EventType.UNPATCHED_CRITICAL_ASSET: (
+                "CRITICAL", 0.95, "unpatched_critical_asset",
+                "An authorized inventory source reports a critical exploited vulnerability on an asset; verify exposure and prioritize the vendor security update.",
+            ),
+            EventType.LATERAL_MOVEMENT_INDICATOR: (
+                "HIGH", 0.90, "lateral_movement_indicator",
+                "Possible lateral movement was reported; correlate identity, endpoint, and network telemetry under the incident-response plan.",
             ),
         }
         rule = rules.get(event.event_type)
