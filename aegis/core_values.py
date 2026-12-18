@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import binascii
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -63,11 +64,13 @@ class CoreValuesIntegrity:
         trusted_public_keys: Mapping[str, str],
         minimum_version: int,
         quarantine_file: str | Path,
+        revoked_key_ids: set[str] | None = None,
     ):
         self.active_bundle = Path(active_bundle)
         self.trusted_public_keys = dict(trusted_public_keys)
         self.minimum_version = minimum_version
         self.quarantine_file = Path(quarantine_file)
+        self.revoked_key_ids = set(revoked_key_ids or ())
 
     @classmethod
     def from_environment(cls) -> "CoreValuesIntegrity | None":
@@ -86,6 +89,13 @@ class CoreValuesIntegrity:
                 keys = {}
         except (TypeError, json.JSONDecodeError):
             keys = {}
+        raw_revoked = os.getenv("AEGIS_CORE_VALUES_REVOKED_KEY_IDS", "[]")
+        try:
+            revoked = json.loads(raw_revoked)
+            if not isinstance(revoked, list) or not all(isinstance(item, str) for item in revoked):
+                revoked = []
+        except (TypeError, json.JSONDecodeError):
+            revoked = []
         try:
             minimum_version = int(os.getenv("AEGIS_CORE_VALUES_MIN_VERSION", "1"))
             if minimum_version < 1:
@@ -102,6 +112,7 @@ class CoreValuesIntegrity:
                 "AEGIS_CORE_VALUES_QUARANTINE_FILE",
                 str(state_dir / "core-values.quarantine.json"),
             ),
+            revoked_key_ids=set(revoked),
         )
 
     def verify_bundle_bytes(self, raw: bytes) -> IntegrityResult:
@@ -116,7 +127,7 @@ class CoreValuesIntegrity:
                 return IntegrityResult(False, "invalid_bundle_envelope")
             payload = envelope["payload"]
             if not isinstance(payload, dict) or set(payload) != {
-                "schema", "version", "values"
+                "schema", "version", "values", "expires_at"
             }:
                 return IntegrityResult(False, "invalid_bundle_payload")
             if payload["schema"] != SCHEMA:
@@ -134,6 +145,8 @@ class CoreValuesIntegrity:
             signature_text = envelope["signature"]
             if not isinstance(key_id, str) or not isinstance(signature_text, str):
                 return IntegrityResult(False, "invalid_signature_metadata", version)
+            if key_id in self.revoked_key_ids:
+                return IntegrityResult(False, "signing_key_revoked", version)
             encoded_key = self.trusted_public_keys.get(key_id)
             if not encoded_key:
                 return IntegrityResult(False, "untrusted_signing_key", version)
@@ -145,6 +158,14 @@ class CoreValuesIntegrity:
             except (ValueError, binascii.Error):
                 return IntegrityResult(False, "invalid_signature_encoding", version)
             public_key.verify(signature, canonical_payload(payload))
+            expires_at = payload["expires_at"]
+            if not isinstance(expires_at, str):
+                return IntegrityResult(False, "invalid_bundle_expiry", version)
+            expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            if expiry.tzinfo is None or expiry.utcoffset() is None:
+                return IntegrityResult(False, "invalid_bundle_expiry", version)
+            if expiry <= datetime.now(timezone.utc):
+                return IntegrityResult(False, "bundle_expired", version)
             return IntegrityResult(True, "verified", version)
         except FileNotFoundError:
             return IntegrityResult(False, "bundle_missing")
