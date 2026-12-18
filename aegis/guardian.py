@@ -32,10 +32,11 @@ _RULES = (
 class Guardian:
     """Inspect text from an integrating app; does not control other systems."""
 
-    def __init__(self, state_dir=".aegis", auto_isolate=True):
+    def __init__(self, state_dir=".aegis", auto_isolate=True, core_values_guard=None):
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.auto_isolate = bool(auto_isolate)
+        self.core_values_guard = core_values_guard
         self.state_file = self.state_dir / "state.json"
         self.log_file = self.state_dir / "audit.jsonl"
 
@@ -69,6 +70,16 @@ class Guardian:
             raise TypeError("text must be a string")
         if len(text) > 100_000:
             raise ValueError("text exceeds 100,000 character limit")
+        if self.core_values_guard is not None:
+            integrity = self.core_values_guard.check()
+            if not integrity.ok:
+                result = Inspection(
+                    Decision.ISOLATED,
+                    "core_values_integrity_failure",
+                    "Core-values integrity could not be verified; AEGIS gateway isolated pending authorized recovery.",
+                )
+                self._log(text, result)
+                return result
         if self._isolated():
             result = Inspection(Decision.ISOLATED, "gateway_isolated", "AEGIS gateway isolated pending administrator reset.")
             self._log(text, result)
