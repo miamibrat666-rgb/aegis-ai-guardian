@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .guardian import Guardian
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
+from .monitor import MonitorEvent, monitor as _monitor
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -258,3 +259,32 @@ def self_repair(
 app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
 # Trusted-host validation runs before reading potentially large request bodies.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
+
+
+
+@app.post("/v1/monitor/events")
+def ingest_monitor_event(
+    request: MonitorEvent,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Ingest normalized metadata from an authorized, read-only telemetry connector."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    try:
+        return _monitor.ingest(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.get("/v1/monitor/alerts")
+def list_monitor_alerts(
+    limit: int = 100,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """List advisory alerts; this endpoint cannot execute response actions."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    try:
+        return _monitor.list_alerts(limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
