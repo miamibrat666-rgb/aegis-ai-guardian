@@ -57,7 +57,7 @@ def test_osv_parser_sanitizes_untrusted_feed_content():
     result = query_osv([{"purl": "pkg:pypi/requests@2.31.0"}], client=FakeClient())
     vuln = result["results"][0]["vulnerabilities"][0]
     assert vuln["id"] == "GHSA-ABCD-1234-EFGH"
-    assert "\\n" not in vuln["summary"]
+    assert "\n" not in vuln["summary"]
     assert vuln["automatic_action"] is False
     assert result["automatic_actions"] is False
 
