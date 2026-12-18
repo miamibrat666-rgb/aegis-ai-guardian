@@ -309,3 +309,38 @@ def list_monitor_alerts(
         return _monitor.list_alerts(limit=limit)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+from .threat_intel import ThreatFeedError, fetch_cisa_kev, query_osv
+
+
+class OsvQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    packages: list[dict] = Field(min_length=1, max_length=50)
+
+
+@app.get("/v1/threat-intel/kev")
+def threat_intel_kev(
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Fetch the official CISA KEV catalog; return advisory data only."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    try:
+        return fetch_cisa_kev()
+    except ThreatFeedError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/v1/threat-intel/osv")
+def threat_intel_osv(
+    request: OsvQueryRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Query OSV for caller-supplied package URLs; never executes package code."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    try:
+        return query_osv(request.packages)
+    except ThreatFeedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
