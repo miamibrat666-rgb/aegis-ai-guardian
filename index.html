@@ -24,7 +24,9 @@ textarea{min-height:6rem;resize:vertical}.muted{font-size:.9rem;color:#aebed0}#v
 .alert-panel[data-level="critical"] .alert-dot{background:#ff5555;box-shadow:0 0 0 4px #ff555544}
 .alert-panel[data-level="critical"].flashing{animation:alert-flash 1s steps(2,end) infinite}
 @keyframes alert-flash{0%,100%{background:#35191f}50%{background:#7b1722}}
-@media(prefers-reduced-motion:reduce){.alert-panel[data-level="critical"].flashing{animation:none}}
+body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;background:rgba(255,0,32,0);animation:screen-red-flash 1s steps(2,end) infinite}
+@keyframes screen-red-flash{0%,100%{background:rgba(255,0,32,0)}50%{background:rgba(255,0,32,.28)}}
+@media(prefers-reduced-motion:reduce){.alert-panel[data-level="critical"].flashing,body[data-alert-level="critical"]::after{animation:none}}
 .alert-actions{display:flex;gap:.5rem;flex-wrap:wrap}
 </style></head><body><main>
 <div class="tag">FREE • OPEN SOURCE • DEFENSIVE RESEARCH</div><h1>AEGIS AI Guardian</h1>
@@ -72,6 +74,7 @@ textarea{min-height:6rem;resize:vertical}.muted{font-size:.9rem;color:#aebed0}#v
     if (!['warning', 'critical'].includes(level)) return;
     activeIncident = { level, message: String(message || 'A security event requires attention.').slice(0, 240), incidentId: String(incidentId || 'unreferenced').slice(0, 80), acknowledged: false };
     alertPanel.dataset.level = level;
+    document.body.dataset.alertLevel = level;
     alertPanel.classList.toggle('flashing', level === 'critical' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     alertTitle.textContent = level === 'critical' ? 'CRITICAL SECURITY ALERT' : 'SECURITY WARNING';
     alertMessage.textContent = activeIncident.message;
@@ -94,6 +97,7 @@ textarea{min-height:6rem;resize:vertical}.muted{font-size:.9rem;color:#aebed0}#v
     if (!activeIncident) return;
     activeIncident = null;
     alertPanel.dataset.level = 'normal';
+    document.body.dataset.alertLevel = 'normal';
     alertPanel.classList.remove('flashing');
     alertTitle.textContent = 'DISPLAY CLEARED';
     alertMessage.textContent = 'This display was cleared by the operator. Verify incident resolution in the authorized AEGIS console.';
