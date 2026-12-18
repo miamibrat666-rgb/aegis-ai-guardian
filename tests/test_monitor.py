@@ -57,6 +57,23 @@ def test_duplicate_event_is_not_processed_twice():
     assert monitor.list_alerts()["count"] == 1
 
 
+def test_same_event_id_from_different_sources_is_not_suppressed():
+    monitor = ReadOnlyMonitor()
+    first_event = _event("shared-event-001", "malware_detected")
+    second_event = first_event.model_copy(update={
+        "source_id": "connector-b",
+        "asset_ref": "asset-ref-02",
+    })
+
+    first = monitor.ingest(first_event)
+    second = monitor.ingest(second_event)
+
+    assert first["accepted"] is True
+    assert second["accepted"] is True
+    assert first["alert"]["alert_id"] != second["alert"]["alert_id"]
+    assert monitor.list_alerts()["count"] == 2
+
+
 def test_rejects_naive_timestamp():
     with pytest.raises(ValueError):
         _event("naive-001", occurred_at=datetime.now())
