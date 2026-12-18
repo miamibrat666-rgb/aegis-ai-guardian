@@ -185,7 +185,13 @@ class CoreValuesIntegrity:
                 pass
 
     def check(self) -> IntegrityResult:
-        if self.quarantine_file.exists():
+        try:
+            self.quarantine_file.lstat()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return IntegrityResult(False, "quarantine_state_unreadable")
+        else:
             return IntegrityResult(False, "quarantine_requires_operator_recovery")
         result = self.verify_bundle(self.active_bundle)
         if not result.ok:
