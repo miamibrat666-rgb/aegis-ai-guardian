@@ -122,7 +122,6 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
 
 MAX_BODY_BYTES = 128_000
 RATE_LIMIT_REQUESTS = 60
@@ -254,3 +253,5 @@ def self_repair(
 # Enforce complete-body size before JSON parsing and add security headers to all
 # responses, including framework-generated 4xx/5xx responses.
 app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
+# Trusted-host validation runs before reading potentially large request bodies.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
