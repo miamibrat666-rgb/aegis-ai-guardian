@@ -35,3 +35,11 @@ AEGIS now includes a low-interaction decoy listener for authorized defensive
 monitoring. It records limited connection metadata when a visitor touches a
 decoy route; it does not collect credentials or access a visitor's device.
 See [Honeypot guide](docs/HONEYPOT.md).
+
+
+## Ethical Intervention Protocol
+
+The [AEGIS Ethical Intervention Protocol](docs/ETHICAL-INTERVENTION.md) defines
+core values and a portable safety notice that participating AI systems can
+integrate to refuse harmful assistance and redirect users safely. It is an
+opt-in integration standard, not a way to remotely command unrelated AI systems.
