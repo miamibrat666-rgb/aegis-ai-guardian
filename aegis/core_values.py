@@ -104,12 +104,12 @@ class CoreValuesIntegrity:
             ),
         )
 
-    def verify_bundle(self, bundle_path: str | Path) -> IntegrityResult:
+    def verify_bundle_bytes(self, raw: bytes) -> IntegrityResult:
+        """Verify the exact bytes that will be installed; cap input size."""
         try:
-            path = Path(bundle_path)
-            if path.is_symlink():
-                return IntegrityResult(False, "bundle_path_must_not_be_a_symlink")
-            envelope = json.loads(path.read_text(encoding="utf-8"))
+            if len(raw) > 65_536:
+                return IntegrityResult(False, "bundle_too_large")
+            envelope = json.loads(raw.decode("utf-8"))
             if not isinstance(envelope, dict) or set(envelope) != {
                 "payload", "key_id", "signature"
             }:
@@ -153,6 +153,17 @@ class CoreValuesIntegrity:
         except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
             return IntegrityResult(False, "bundle_unreadable_or_invalid")
 
+    def verify_bundle(self, bundle_path: str | Path) -> IntegrityResult:
+        try:
+            path = Path(bundle_path)
+            if path.is_symlink():
+                return IntegrityResult(False, "bundle_path_must_not_be_a_symlink")
+            return self.verify_bundle_bytes(path.read_bytes())
+        except FileNotFoundError:
+            return IntegrityResult(False, "bundle_missing")
+        except OSError:
+            return IntegrityResult(False, "bundle_unreadable_or_invalid")
+
     def _quarantine(self, reason: str) -> None:
         self.quarantine_file.parent.mkdir(parents=True, exist_ok=True)
         record = json.dumps(
@@ -188,7 +199,17 @@ class CoreValuesIntegrity:
         if not admin_approved:
             raise PermissionError("Explicit authorized operator approval is required")
         recovery = Path(recovery_bundle)
-        result = self.verify_bundle(recovery)
+        try:
+            if recovery.is_symlink():
+                result = IntegrityResult(False, "bundle_path_must_not_be_a_symlink")
+                self._quarantine(result.reason)
+                return result
+            recovery_bytes = recovery.read_bytes()
+        except OSError:
+            result = IntegrityResult(False, "bundle_unreadable_or_invalid")
+            self._quarantine(result.reason)
+            return result
+        result = self.verify_bundle_bytes(recovery_bytes)
         if not result.ok:
             self._quarantine(result.reason)
             return result
@@ -198,7 +219,7 @@ class CoreValuesIntegrity:
         )
         try:
             with os.fdopen(fd, "wb") as stream:
-                stream.write(recovery.read_bytes())
+                stream.write(recovery_bytes)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.active_bundle)
