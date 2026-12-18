@@ -142,3 +142,19 @@ def test_critical_pattern_does_not_permanently_isolate_shared_api(monkeypatch, t
     assert response.status_code == 200
     assert response.json()["decision"] == "BLOCK"
     assert not guardian.state_file.exists()
+
+def test_core_values_gate_blocks_actions_but_keeps_health_available(tmp_path):
+    class FailedIntegrity:
+        def check(self):
+            return type("Result", (), {"ok": False, "reason": "tampered"})()
+
+    guarded_app = api.CoreValuesIntegrityMiddleware(api.app, FailedIntegrity())
+    client = TestClient(guarded_app)
+
+    health = client.get("/healthz")
+    assert health.status_code == 200
+
+    blocked = client.post("/v1/inspect", json={"text": "hello"})
+    assert blocked.status_code == 503
+    assert blocked.json()["detail"].startswith("AEGIS is isolated")
+    assert blocked.headers["x-content-type-options"] == "nosniff"
