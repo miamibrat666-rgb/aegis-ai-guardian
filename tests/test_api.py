@@ -87,6 +87,47 @@ def test_rejects_oversized_body(monkeypatch):
     assert response.status_code == 413
 
 
+
+def test_rejects_chunked_oversized_body_without_content_length(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "e" * 40)
+    client = TestClient(api.app)
+    # An iterator makes HTTPX stream the body rather than supplying Content-Length.
+    chunks = iter([b"x" * (api.MAX_BODY_BYTES + 1)])
+    response = client.post(
+        "/v1/inspect",
+        content=chunks,
+        headers={"Authorization": "Bearer " + "e" * 40, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_inspection_rejects_unexpected_json_fields(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "f" * 40)
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/inspect",
+        json={"text": "hello", "unexpected": "ignored?"},
+        headers={"Authorization": "Bearer " + "f" * 40},
+    )
+    assert response.status_code == 422
+
+
+def test_repair_rejects_unexpected_json_fields(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "g" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVAL_TOKEN", "h" * 40)
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/self-repair",
+        json={"confirm": True, "change_policy": True},
+        headers={
+            "Authorization": "Bearer " + "g" * 40,
+            "X-AEGIS-Repair-Approval": "h" * 40,
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_critical_pattern_does_not_permanently_isolate_shared_api(monkeypatch, tmp_path):
     monkeypatch.setenv("AEGIS_API_KEY", "d" * 40)
     guardian = api.Guardian(state_dir=tmp_path, auto_isolate=False)
