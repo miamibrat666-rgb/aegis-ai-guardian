@@ -348,10 +348,16 @@ def threat_intel_inventory(
     _enforce_rate_limit(rate_key)
     try:
         osv = query_osv(request.packages)
+    except ThreatFeedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    try:
         kev = fetch_cisa_kev()
-        return correlate_inventory(request.packages, osv, kev)
-    except (ThreatFeedError, ValueError) as exc:
+    except ThreatFeedError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+    try:
+        return correlate_inventory(request.packages, osv, kev)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Threat-feed correlation failed validation.")
 
 
 @app.post("/v1/threat-intel/osv")
