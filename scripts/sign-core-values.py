@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -23,10 +24,17 @@ def main():
     parser.add_argument("--private-key", required=True, help="Offline Ed25519 PEM private-key path")
     parser.add_argument("--key-id", required=True, help="Stable identifier for the trusted public key")
     parser.add_argument("--version", required=True, type=int, help="Monotonically increasing policy version")
+    parser.add_argument("--expires-at", required=True, help="Expiry timestamp in ISO-8601 with timezone, e.g. 2027-12-31T23:59:59+00:00")
     parser.add_argument("--output", required=True, help="Output signed bundle JSON path")
     args = parser.parse_args()
     if args.version < 1 or not args.key_id.strip():
         parser.error("version must be >= 1 and key-id must not be blank")
+    try:
+        expiry = datetime.fromisoformat(args.expires_at.replace("Z", "+00:00"))
+        if expiry.tzinfo is None or expiry.utcoffset() is None or expiry <= datetime.now(timezone.utc):
+            raise ValueError
+    except ValueError:
+        parser.error("expires-at must be a future ISO-8601 timestamp with timezone")
 
     key_path = Path(args.private_key)
     if key_path.is_symlink():
@@ -41,6 +49,7 @@ def main():
         "schema": SCHEMA,
         "version": args.version,
         "values": list(CORE_VALUES),
+        "expires_at": expiry.isoformat(),
     }
     signature = private_key.sign(canonical_payload(payload))
     public_key = private_key.public_key().public_bytes(
