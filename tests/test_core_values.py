@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import tempfile
@@ -38,11 +39,12 @@ class CoreValuesIntegrityTests(unittest.TestCase):
         )
         self.write_bundle(self.active, version=1)
 
-    def write_bundle(self, path, version=1, values=None, private=None):
+    def write_bundle(self, path, version=1, values=None, private=None, expires_at=None):
         payload = {
             "schema": SCHEMA,
             "version": version,
             "values": list(CORE_VALUES if values is None else values),
+            "expires_at": expires_at or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
         }
         signer = private or self.private
         envelope = {
@@ -92,6 +94,17 @@ class CoreValuesIntegrityTests(unittest.TestCase):
     def test_rollback_below_operator_floor_rejected(self):
         self.guard.minimum_version = 2
         self.assertEqual(self.guard.check().reason, "bundle_rollback_rejected")
+
+
+    def test_expired_bundle_fails_closed(self):
+        self.write_bundle(self.active, expires_at="2000-01-01T00:00:00+00:00")
+        self.assertEqual(self.guard.check().reason, "bundle_expired")
+        self.assertTrue(self.quarantine.exists())
+
+    def test_revoked_signing_key_fails_closed(self):
+        self.guard.revoked_key_ids.add("test-key-1")
+        self.assertEqual(self.guard.check().reason, "signing_key_revoked")
+        self.assertTrue(self.quarantine.exists())
 
     def test_recovery_requires_operator_approval(self):
         self.write_bundle(self.recovery, version=2)
