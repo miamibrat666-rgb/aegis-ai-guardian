@@ -25,7 +25,7 @@ def test_five_threat_vectors_arrive_concurrently_and_remain_advisory():
     now = datetime.now(timezone.utc)
     duplicate_event = _event("replay-0001", EventType.TELEMETRY_GAP, now)
     jobs = [
-        ("auth", _event(f"auth-{i:04d}", EventType.AUTH_FAILURE, now))
+        (f"auth-{i:04d}", _event(f"auth-{i:04d}", EventType.AUTH_FAILURE, now))
         for i in range(1, 6)
     ]
     jobs += [
@@ -48,22 +48,20 @@ def test_five_threat_vectors_arrive_concurrently_and_remain_advisory():
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
         results = dict(pool.map(deliver, jobs))
 
-    # Five auth failures must correlate even when delivered by concurrent workers.
     auth_results = [results[f"auth-{i:04d}"] for i in range(1, 6)]
     assert all(result["accepted"] for result in auth_results)
     assert any(
         result["alert"] and result["alert"]["category"] == "repeated_authentication_failures"
         for result in auth_results
     )
-
     assert results["malware"]["alert"]["category"] == "malware_detection"
     assert results["config"]["alert"]["category"] == "unauthorized_configuration_change"
 
     duplicate_results = [results["duplicate-a"], results["duplicate-b"]]
     assert sum(bool(result.get("accepted")) for result in duplicate_results) == 1
     assert sum(bool(result.get("duplicate")) for result in duplicate_results) == 1
-
     assert results["future"]["rejected"] is True
+
     alerts = monitor.list_alerts()["items"]
     categories = {alert["category"] for alert in alerts}
     assert {
