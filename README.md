@@ -55,3 +55,8 @@ repair only the local state directory. It cannot rewrite its own safety policy.
 ## Continuous improvement
 
 AEGIS includes a documented, human-governed improvement loop and scheduled regression/dependency checks. See [Continuous Learning and Improvement](docs/CONTINUOUS-IMPROVEMENT.md). Automated checks report findings; they do not self-modify, merge, or deploy production code.
+
+
+## Read-only threat intelligence feeds
+
+AEGIS can retrieve the official CISA Known Exploited Vulnerabilities catalog and query OSV for explicitly supplied package URLs. Both are authenticated, bounded, on-demand, advisory-only endpoints; they do not scan systems or trigger automatic actions. See [Read-only Threat Feeds](docs/READ-ONLY-THREAT-FEEDS.md) for API usage and limitations.
