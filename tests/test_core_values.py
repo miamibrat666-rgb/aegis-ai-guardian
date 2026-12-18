@@ -7,7 +7,9 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from aegis.guardian import Decision, Guardian\n\nfrom aegis.core_values import (
+from aegis.guardian import Decision, Guardian
+
+from aegis.core_values import (
     CORE_VALUES,
     SCHEMA,
     CoreValuesIntegrity,
