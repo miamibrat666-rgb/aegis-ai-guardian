@@ -74,7 +74,7 @@ Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = 4688; StartTime = $S
     $Data = Get-EventDataMap -Record $_
     $Parent = [System.IO.Path]::GetFileName([string]$Data["ParentProcessName"])
     $Child = [System.IO.Path]::GetFileName([string]$Data["NewProcessName"])
-    if ($Parent -ieq "w3wp.exe" -and $ReviewChildren -contains $Child.ToLowerInvariant()) {
+    if ($Parent -ieq "w3wp.exe" -and $Child -and ($ReviewChildren -contains $Child.ToLowerInvariant())) {
         Send-AegisEvent -Record $_ -EventType "web_server_process_anomaly"
     }
 }
