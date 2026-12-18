@@ -32,6 +32,11 @@ class EventType(str, Enum):
     UNEXPECTED_SERVICE_ACCOUNT_USE = "unexpected_service_account_use"
     TELEMETRY_GAP = "telemetry_gap"
     SAFETY_SYSTEM_ALARM = "safety_system_alarm"
+    WEB_SHELL_DETECTED = "web_shell_detected"
+    CREDENTIAL_MATERIAL_EXPOSURE = "credential_material_exposure"
+    SUSPICIOUS_OUTBOUND_TRAFFIC = "suspicious_outbound_traffic"
+    SECURITY_CONTROL_DISABLED = "security_control_disabled"
+    HIGH_VOLUME_AUTOMATED_ACTIVITY = "high_volume_automated_activity"
 
 
 class MonitorEvent(BaseModel):
@@ -152,6 +157,26 @@ class ReadOnlyMonitor:
             EventType.SAFETY_SYSTEM_ALARM: (
                 "CRITICAL", 0.99, "safety_system_alarm",
                 "A safety-system alarm was reported; follow the facility's established emergency procedures.",
+            ),
+            EventType.WEB_SHELL_DETECTED: (
+                "CRITICAL", 0.98, "web_shell_detection",
+                "An authorized security source reported a possible web shell; preserve evidence and follow the approved incident-response plan.",
+            ),
+            EventType.CREDENTIAL_MATERIAL_EXPOSURE: (
+                "CRITICAL", 0.98, "credential_material_exposure",
+                "Possible credential or application key exposure was reported; initiate the approved credential-protection and incident-review process.",
+            ),
+            EventType.SUSPICIOUS_OUTBOUND_TRAFFIC: (
+                "HIGH", 0.88, "suspicious_outbound_traffic",
+                "An authorized source reported unusual outbound traffic; review destination, volume, and approved business context.",
+            ),
+            EventType.SECURITY_CONTROL_DISABLED: (
+                "HIGH", 0.92, "security_control_disabled",
+                "A security control was reported disabled or tampered with; verify the change and follow the approved response plan.",
+            ),
+            EventType.HIGH_VOLUME_AUTOMATED_ACTIVITY: (
+                "HIGH", 0.85, "high_volume_automated_activity",
+                "A burst of automated activity was reported; correlate authentication, application, and endpoint telemetry.",
             ),
         }
         rule = rules.get(event.event_type)
