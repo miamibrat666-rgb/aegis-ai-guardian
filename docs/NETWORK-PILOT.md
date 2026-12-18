@@ -39,3 +39,40 @@ Every accepted advisory is marked `unverified`. It is a signal for independent v
 This pilot stores advisories and replay-protection nonces in process memory. They are lost on restart or free-tier sleep, and separate instances do not share state. There is no durable database, member self-enrollment, quorum protocol, trust scoring, push delivery, or staffed response team. Do not use it for real emergency response or production threat intelligence.
 
 The first pilot is suitable only for synthetic test alerts and a small number of explicitly authorized nodes. Before production, add durable storage with transactional nonce uniqueness, multi-instance coordination, key management, member revocation, audit retention/deletion controls, independent security review, and a human incident-response process.
+
+
+## Python member-node client
+
+The repository now includes `aegis.network_client` helpers:
+
+- `submit_advisory(base_url, node_id, node_secret, advisory)`
+- `fetch_advisories(base_url, node_id, node_secret, since=0, limit=50)`
+
+They sign submissions, use HTTPS for non-local coordinators, and never require an AI provider to share its raw user conversations. A receiving integration must independently assess each returned advisory before any local response.
+
+Example:
+
+```python
+from aegis.network_client import fetch_advisories, submit_advisory
+
+# Keep this unique node secret in your provider's secret manager.
+NODE_ID = "provider-node-01"
+NODE_SECRET = "load-from-secret-manager"
+COORDINATOR = "https://aegis-ai-guardian-api.onrender.com"
+
+# Send a sanitized, synthetic or otherwise lawfully shareable advisory.
+result = submit_advisory(COORDINATOR, NODE_ID, NODE_SECRET, {
+    "category": "cybersecurity",
+    "confidence": 0.8,
+    "scope": "provider-controlled-test-environment",
+    "summary": "Sanitized description of a verified defensive signal.",
+    "issued_at": 1800000000,
+    "expires_at": 1800000300,
+    "recommended_actions": ["Validate the signal locally"],
+})
+
+# Poll and independently validate signals before local action.
+feed = fetch_advisories(COORDINATOR, NODE_ID, NODE_SECRET)
+```
+
+Use real current Unix timestamps; the example timestamp above is illustrative only. A member secret must be separately configured by the coordinator operator in `AEGIS_NETWORK_NODES`. No external AI provider has joined by virtue of this client code being published.
