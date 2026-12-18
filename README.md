@@ -50,3 +50,8 @@ opt-in integration standard, not a way to remotely command unrelated AI systems.
 The authenticated API includes [self-check and limited self-repair](docs/SELF-CHECK.md).
 It can report runtime/storage readiness and, with separate operator approval,
 repair only the local state directory. It cannot rewrite its own safety policy.
+
+
+## Continuous improvement
+
+AEGIS includes a documented, human-governed improvement loop and scheduled regression/dependency checks. See [Continuous Learning and Improvement](docs/CONTINUOUS-IMPROVEMENT.md). Automated checks report findings; they do not self-modify, merge, or deploy production code.
