@@ -60,3 +60,8 @@ AEGIS includes a documented, human-governed improvement loop and scheduled regre
 ## Read-only threat intelligence feeds
 
 AEGIS can retrieve the official CISA Known Exploited Vulnerabilities catalog and query OSV for explicitly supplied package URLs. Both are authenticated, bounded, on-demand, advisory-only endpoints; they do not scan systems or trigger automatic actions. See [Read-only Threat Feeds](docs/READ-ONLY-THREAT-FEEDS.md) for API usage and limitations.
+
+
+## Digital immune system and audit ledger
+
+AEGIS includes canonical hash-chain helpers and a PostgreSQL append-only audit-ledger schema foundation. The API is not yet wired to persistent audit storage; see [Digital Immune System and Tamper-Evident Audit Ledger](docs/IMMUNE-SYSTEM-AND-AUDIT-LEDGER.md) for limitations and production acceptance criteria.
