@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import hashlib
+import hmac
 import json
 import re
 from typing import Any, Iterable, Mapping
@@ -116,7 +117,7 @@ def verify_chain(entries: Iterable[Mapping[str, Any]]) -> dict:
         except (AuditChainError, TypeError):
             return {"valid": False, "checked": checked, "failure_index": index,
                     "reason": "invalid_record"}
-        if not hashlib.compare_digest(rebuilt["entry_hash"], supplied_hash):
+        if not hmac.compare_digest(rebuilt["entry_hash"], supplied_hash):
             return {"valid": False, "checked": checked, "failure_index": index,
                     "reason": "entry_hash_mismatch"}
         checked += 1
