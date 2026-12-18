@@ -1,7 +1,9 @@
 import base64
 import json
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -130,6 +132,21 @@ class CoreValuesIntegrityTests(unittest.TestCase):
     def test_guardian_allows_only_after_verified_bundle(self):
         guardian = Guardian(self.root / "guardian-state", core_values_guard=self.guard)
         self.assertEqual(guardian.inspect("ordinary harmless request").decision, Decision.ALLOW)
+
+
+    def test_enforcement_enabled_without_configured_bundle_fails_closed(self):
+        with patch.dict(os.environ, {
+            "AEGIS_CORE_VALUES_ENFORCED": "true",
+            "AEGIS_CORE_VALUES_TRUSTED_KEYS": "{}",
+            "AEGIS_CORE_VALUES_BUNDLE": str(self.root / "missing.json"),
+            "AEGIS_CORE_VALUES_MIN_VERSION": "1",
+            "AEGIS_CORE_VALUES_QUARANTINE_FILE": str(self.quarantine),
+        }):
+            guard = CoreValuesIntegrity.from_environment()
+            self.assertIsNotNone(guard)
+            result = guard.check()
+            self.assertFalse(result.ok)
+            self.assertTrue(self.quarantine.exists())
 
     def test_symlink_bundle_rejected(self):
         target = self.root / "target.json"
