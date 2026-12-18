@@ -21,6 +21,7 @@ Set these environment variables on the host:
 - `AEGIS_CORE_VALUES_BUNDLE`: path to the active signed JSON bundle.
 - `AEGIS_CORE_VALUES_TRUSTED_KEYS`: JSON object mapping key IDs to base64-encoded 32-byte Ed25519 public keys.
 - `AEGIS_CORE_VALUES_MIN_VERSION`: operator-controlled integer rollback floor.
+- `AEGIS_CORE_VALUES_REVOKED_KEY_IDS`: JSON array of revoked key IDs, for example `["old-root-key"]`.
 - `AEGIS_CORE_VALUES_QUARANTINE_FILE`: path for the persistent quarantine marker; protect it from the application account where practical.
 - `AEGIS_STATE_DIR`: existing AEGIS state directory (used as the default quarantine parent only).
 
@@ -39,7 +40,7 @@ chmod 600 aegis-core-values-private.pem
 From a trusted offline checkout of the repository, sign the fixed core values and print the raw public key in the runtime-ready base64 format:
 
 ```sh
-python scripts/sign-core-values.py --private-key aegis-core-values-private.pem --key-id aegis-root-2026 --version 1 --output aegis/core-values.bundle.json
+python scripts/sign-core-values.py --private-key aegis-core-values-private.pem --key-id aegis-root-2026 --version 1 --expires-at 2027-12-31T23:59:59+00:00 --output aegis/core-values.bundle.json
 ```
 
 The command prints the public key as base64. Pin that value in the host environment as the value for `AEGIS_CORE_VALUES_TRUSTED_KEYS`, for example `{"aegis-root-2026":"<printed-public-key>"}`. Copy only the signed bundle and public key to the runtime host. Never copy, paste, or upload the private key to GitHub, ChatGPT, CI, Render, or the running service.
@@ -62,11 +63,11 @@ A signed bundle has this structure:
 }
 ```
 
-Canonical payload bytes are UTF-8 JSON with sorted keys, no insignificant whitespace, and non-ASCII characters preserved. The signature covers the entire payload object. The runtime never signs bundles.
+Canonical payload bytes are UTF-8 JSON with sorted keys, no insignificant whitespace, and non-ASCII characters preserved. The signature covers the entire payload object. The runtime rejects expired bundles and any key ID listed in `AEGIS_CORE_VALUES_REVOKED_KEY_IDS`; it also rejects versions below the operator-controlled floor. The runtime never signs bundles.
 
 ## Safe recovery
 
-Call `CoreValuesIntegrity.recover(path, admin_approved=True)` only from a controlled operator recovery process after independent authorization. The function refuses recovery without the explicit approval flag, rejects invalid signatures and versions below the configured floor, writes the verified recovery bundle atomically, verifies the installed file again, and clears quarantine only after successful verification.
+Call `CoreValuesIntegrity.recover(path, admin_approved=True)` only from a controlled operator recovery process after independent authorization. The boolean is only an in-process guard; it is not authentication or proof of two distinct approvers. The function refuses recovery without the explicit flag, rejects invalid signatures, expired/revoked keys, and versions below the configured floor, writes the verified recovery bundle atomically, verifies the installed file again, and clears quarantine only after successful verification.
 
 This module does not expose a public recovery endpoint and does not autonomously release isolation. Production recovery should be wrapped in the project's two-person approval and backup/restore controls before any live deployment.
 
