@@ -25,10 +25,34 @@ authorization and system-owner approval.
 
 These patterns are deliberately narrow and may miss events depending on Linux
 distribution, logging configuration, language, daemon version, and journal fields.
-They can also produce false positives. They do not establish compromise. This
-prototype does not yet inspect Linux web-server process ancestry, detect web shells,
-correlate network flows, identify lateral movement, or assess package vulnerabilities.
-Use dedicated endpoint/network security tools for those functions.
+They can also produce false positives. They do not establish compromise.
+
+### Optional auditd-based web-process and critical-file signals
+
+The collector can also recognize two locally configured auditd keys:
+
+- `aegis_web_exec`: the system owner may scope an audit rule to execve activity
+  under the numeric effective UID used by the web-server worker account. The
+  collector reports only selected shell/interpreter/network utility executable
+  basenames (for example, bash, python, curl, or nc) as
+  `web_server_process_anomaly`. It does not send the executable name, path,
+  command line, UID, or raw audit message. This is a heuristic, not proof of a
+  web shell or malicious activity.
+- `aegis_critical_file_watch`: the system owner may scope audit rules to an
+  explicit allowlist of critical configuration files. Matching audit events are
+  reported as `unauthorized_config_change`; the file path and raw record remain
+  local. Legitimate administrative changes can trigger this alert.
+
+These audit keys are labels in the host's audit policy; this collector does not
+create, enable, or change auditd rules. An authorized Linux administrator must
+design and review narrow rules for the distribution and service account, test
+their performance impact, and configure them separately. Do not install broad
+rules or monitor files/processes outside the system owner's approved scope.
+
+This prototype still does not reconstruct full process ancestry, inspect web
+requests, detect web shells directly, correlate network flows, identify lateral
+movement, or assess package vulnerabilities. Use dedicated endpoint/network
+security tools for those functions.
 
 ## Data minimization and transport
 
