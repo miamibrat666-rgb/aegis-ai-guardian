@@ -350,7 +350,7 @@ def threat_intel_inventory(
         osv = query_osv(request.packages)
         kev = fetch_cisa_kev()
         return correlate_inventory(request.packages, osv, kev)
-    except ThreatFeedError as exc:
+    except (ThreatFeedError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
 
