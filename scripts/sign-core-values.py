@@ -53,12 +53,23 @@ def main():
         "signature": base64.b64encode(signature).decode("ascii"),
     }
     output = Path(args.output)
+    if output.is_symlink():
+        parser.error("output path must not be a symlink")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(envelope, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+    fd, temporary = tempfile.mkstemp(prefix=".core-values-bundle-", dir=str(output.parent))
     try:
-        output.chmod(0o644)
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(envelope, stream, sort_keys=True, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, output)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
     print("Trusted public key (base64 raw Ed25519):")
     print(base64.b64encode(public_key).decode("ascii"))
     print(f"Signed core-values bundle written to: {output}")
