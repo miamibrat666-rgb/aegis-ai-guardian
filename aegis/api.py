@@ -11,9 +11,9 @@ import time
 from collections import deque
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
@@ -28,25 +28,101 @@ _ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+_SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cache-control", b"no-store"),
+    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
+]
+
+
+class BodySizeLimitMiddleware:
+    """Bound the complete ASGI request body, including chunked/no-length bodies."""
+
+    def __init__(self, app, max_body_bytes: int):
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def respond(status: int, detail: str):
+            body = ('{"detail":"' + detail + '"}').encode("utf-8")
+            headers = list(_SECURITY_HEADERS) + [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ]
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+
+        raw_length = next(
+            (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
+            None,
+        )
+        if raw_length is not None:
+            try:
+                declared_length = int(raw_length)
+                if declared_length < 0:
+                    await respond(400, "Invalid Content-Length.")
+                    return
+                if declared_length > self.max_body_bytes:
+                    await respond(413, "Request body exceeds the configured limit.")
+                    return
+            except ValueError:
+                await respond(400, "Invalid Content-Length.")
+                return
+
+        chunks = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > self.max_body_bytes:
+                await respond(413, "Request body exceeds the configured limit.")
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = b"".join(chunks)
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        async def add_security_headers(message):
+            if message["type"] == "http.response.start":
+                existing = list(message.get("headers", []))
+                present = {key.lower() for key, _ in existing}
+                existing.extend((key, value) for key, value in _SECURITY_HEADERS if key not in present)
+                message["headers"] = existing
+            await send(message)
+
+        await self.app(scope, replay_receive, add_security_headers)
+
+
 app = FastAPI(
     title="AEGIS AI Guardian API",
     description=(
         "Experimental defensive prototype. Integrating clients explicitly submit "
         "text for rule-based inspection. Not a certified or universal safeguard."
     ),
-    version="0.2.0",
+    version="0.3.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
-
-# A critical-pattern match must not let an unauthenticated caller permanently
-# isolate the whole shared service. Hosted API requests block and log instead.
-_guardian = Guardian(
-    state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
-    auto_isolate=False,
-)
 
 MAX_BODY_BYTES = 128_000
 RATE_LIMIT_REQUESTS = 60
@@ -54,12 +130,21 @@ RATE_LIMIT_WINDOW_SECONDS = 60
 _rate_lock = threading.Lock()
 _rate_events = {}
 
+# A critical-pattern match must not let a caller permanently isolate the shared
+# service. Hosted API requests block and log instead.
+_guardian = Guardian(
+    state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
+    auto_isolate=False,
+)
+
 
 class RepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     confirm: bool = Field(description="Explicit operator confirmation for the limited storage repair")
 
 
 class InspectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=100_000)
 
 
@@ -84,7 +169,6 @@ def _authorize(authorization: Optional[str]) -> str:
         or not hmac.compare_digest(supplied, expected)
     ):
         raise HTTPException(status_code=401, detail="Valid bearer token required.")
-    # Store only a one-way identifier in the in-memory rate limiter.
     return hashlib.sha256(expected.encode("utf-8")).hexdigest()
 
 
@@ -92,7 +176,16 @@ def _enforce_rate_limit(key: str) -> None:
     now = time.monotonic()
     cutoff = now - RATE_LIMIT_WINDOW_SECONDS
     with _rate_lock:
-        events = _rate_events.setdefault(key, deque())
+        # Prune expired buckets before admitting a new key, keeping memory bounded.
+        expired = [k for k, events in _rate_events.items() if not events or events[-1] <= cutoff]
+        for expired_key in expired:
+            _rate_events.pop(expired_key, None)
+        events = _rate_events.get(key)
+        if events is None:
+            if len(_rate_events) >= 10_000:
+                raise HTTPException(status_code=503, detail="Rate limiter capacity reached.")
+            events = deque()
+            _rate_events[key] = events
         while events and events[0] <= cutoff:
             events.popleft()
         if len(events) >= RATE_LIMIT_REQUESTS:
@@ -102,33 +195,6 @@ def _enforce_rate_limit(key: str) -> None:
                 headers={"Retry-After": "60"},
             )
         events.append(now)
-        # Bound memory if many distinct keys ever appear.
-        if len(_rate_events) > 10_000:
-            stale_keys = [k for k, v in _rate_events.items() if not v or v[-1] <= cutoff]
-            for stale_key in stale_keys:
-                _rate_events.pop(stale_key, None)
-
-
-@app.middleware("http")
-async def security_headers_and_body_limit(request: Request, call_next):
-    content_length = request.headers.get("content-length")
-    if content_length:
-        try:
-            if int(content_length) > MAX_BODY_BYTES:
-                return JSONResponse(
-                    status_code=413,
-                    content={"detail": "Request body exceeds the 128 KB limit."},
-                )
-        except ValueError:
-            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length."})
-
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
-    return response
 
 
 @app.get("/healthz")
@@ -180,6 +246,11 @@ def self_repair(
         raise HTTPException(status_code=403, detail="Explicit authorized repair approval required.")
     try:
         result = repair_state_storage(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
-    except RuntimeError:
+    except (OSError, RuntimeError):
         raise HTTPException(status_code=500, detail="The approved storage repair did not succeed.")
     return result
+
+
+# Enforce complete-body size before JSON parsing and add security headers to all
+# responses, including framework-generated 4xx/5xx responses.
+app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
