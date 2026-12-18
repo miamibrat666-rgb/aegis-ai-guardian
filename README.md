@@ -14,3 +14,16 @@ This is an experimental prototype, not a certified security product or universal
 
 ## License
 MIT. See LICENSE.
+
+
+## Universal architecture
+
+AEGIS is expanding toward a shared framework for both individual protection and AI-provider integration. Read the current design documents:
+
+- [Universal architecture](docs/UNIVERSAL-ARCHITECTURE.md)
+- [Threat model](docs/THREAT-MODEL.md)
+- [Provider integration design](docs/PROVIDER-INTEGRATION.md)
+- [Governance commitments](docs/GOVERNANCE.md)
+- [Roadmap](docs/ROADMAP.md)
+
+"Universal" means an open standard that participating systems can adopt. It does not mean remote control over unrelated AI services. The current Python code remains an early prototype and is not production-ready.
