@@ -74,7 +74,7 @@ def test_inspection_rate_limited(monkeypatch, tmp_path):
 
 def test_rejects_oversized_body(monkeypatch):
     monkeypatch.setenv("AEGIS_API_KEY", "c" * 40)
-    client = TestClient(api)
+    client = TestClient(api.app)
     response = client.post(
         "/v1/inspect",
         content=b"x" * (api.MAX_BODY_BYTES + 1),
