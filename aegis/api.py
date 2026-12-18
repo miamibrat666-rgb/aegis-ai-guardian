@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
+from .core_values import CoreValuesIntegrity
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
 from .monitor import MonitorEvent, monitor as _monitor
@@ -114,6 +115,39 @@ class BodySizeLimitMiddleware:
         await self.app(scope, replay_receive, add_security_headers)
 
 
+class CoreValuesIntegrityMiddleware:
+    """Block all API actions except health reporting when policy integrity fails."""
+
+    def __init__(self, app, guard):
+        self.app = app
+        self.guard = guard
+
+    async def __call__(self, scope, receive, send):
+        if (
+            self.guard is not None
+            and scope.get("type") == "http"
+            and scope.get("path") != "/healthz"
+        ):
+            integrity = self.guard.check()
+            if not integrity.ok:
+                response = JSONResponse(
+                    {
+                        "detail": "AEGIS is isolated because core-values integrity is not verified."
+                    },
+                    status_code=503,
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
+                        "X-Frame-Options": "DENY",
+                        "Referrer-Policy": "no-referrer",
+                        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+                    },
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(
     title="AEGIS AI Guardian API",
     description=(
@@ -133,12 +167,14 @@ RATE_LIMIT_REQUESTS = 60
 RATE_LIMIT_WINDOW_SECONDS = 60
 _rate_lock = threading.Lock()
 _rate_events = {}
+_core_values_guard = CoreValuesIntegrity.from_environment()
 
 # A critical-pattern match must not let a caller permanently isolate the shared
 # service. Hosted API requests block and log instead.
 _guardian = Guardian(
     state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
     auto_isolate=False,
+    core_values_guard=_core_values_guard,
 )
 
 
@@ -223,7 +259,14 @@ def _enforce_rate_limit(key: str) -> None:
 @app.get("/healthz")
 def healthz():
     """Non-sensitive health check; does not expose configuration or secrets."""
-    return {"status": "ok", "service": "aegis-ai-guardian", "mode": "prototype"}
+    integrity = _core_values_guard.check() if _core_values_guard is not None else None
+    healthy = integrity is None or integrity.ok
+    return {
+        "status": "ok" if healthy else "degraded",
+        "service": "aegis-ai-guardian",
+        "mode": "prototype",
+        "core_values_integrity": "not_enforced" if integrity is None else ("verified" if healthy else "isolated"),
+    }
 
 
 @app.post("/v1/inspect", response_model=InspectionResponse)
@@ -279,6 +322,8 @@ def self_repair(
 app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
 # Trusted-host validation runs before reading potentially large request bodies.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
+# If core-values integrity is enforced and fails, block every API action except health reporting.
+app.add_middleware(CoreValuesIntegrityMiddleware, guard=_core_values_guard)
 
 
 
