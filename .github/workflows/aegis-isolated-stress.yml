@@ -1,6 +1,8 @@
 name: AEGIS isolated stress tests
 
 on:
+  push:
+    branches: [aegis-isolated-stress-tests]
   pull_request:
     branches: [main]
     paths:
