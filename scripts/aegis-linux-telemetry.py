@@ -20,6 +20,14 @@ from datetime import datetime, timezone
 ENDPOINT = "https://aegis-ai-guardian-api.onrender.com/v1/monitor/events"
 MAX_RECORDS = 200
 MAX_BODY = 1024 * 1024
+# Audit keys are labels an administrator may configure in existing, approved auditd
+# rules. This collector never installs or changes those rules.
+WEB_EXEC_AUDIT_KEY = "aegis_web_exec"
+CRITICAL_FILE_AUDIT_KEY = "aegis_critical_file_watch"
+SUSPICIOUS_WEB_CHILDREN = {
+    "sh", "bash", "dash", "zsh", "python", "python3", "perl", "php",
+    "nc", "ncat", "netcat", "socat", "curl", "wget", "busybox", "base64",
+}
 ALLOWED_SECTORS = {
     "electricity", "water", "healthcare", "telecommunications",
     "transportation", "fuel", "emergency_services", "cloud_support", "other",
@@ -60,6 +68,22 @@ def classify(record: dict) -> str | None:
         "authentication failure" in message or "incorrect password" in message
     ):
         return "auth_failure"
+
+    if ident == "auditd":
+        # The system owner must scope this audit key to the web service account's
+        # execve events. Process details are evaluated locally and never transmitted.
+        if WEB_EXEC_AUDIT_KEY in message:
+            executable = re.search(r'\\bexe="([^"]+)"', message)
+            comm = re.search(r'\\bcomm="([^"]+)"', message)
+            candidate = executable.group(1) if executable else (
+                comm.group(1) if comm else ""
+            )
+            if candidate.rsplit("/", 1)[-1].lower() in SUSPICIOUS_WEB_CHILDREN:
+                return "web_server_process_anomaly"
+
+        # The system owner must scope this key to approved critical config paths.
+        if CRITICAL_FILE_AUDIT_KEY in message:
+            return "unauthorized_config_change"
 
     return None
 
