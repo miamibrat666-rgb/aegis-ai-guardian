@@ -55,3 +55,7 @@ repair only the local state directory. It cannot rewrite its own safety policy.
 ## Continuous improvement
 
 AEGIS includes a documented, human-governed improvement loop and scheduled regression/dependency checks. See [Continuous Learning and Improvement](docs/CONTINUOUS-IMPROVEMENT.md). Automated checks report findings; they do not self-modify, merge, or deploy production code.
+
+## Threat intelligence and defensive protection
+
+See [Threat Intelligence and Defensive Protection Plan](docs/THREAT-INTELLIGENCE-AND-DEFENSE-PLAN.md) for the threat taxonomy, trusted intelligence sources, defensive controls, critical-infrastructure boundaries, validation gates, and phased roadmap. This is a plan; live threat-feed ingestion and comprehensive malware scanning are not yet implemented.
