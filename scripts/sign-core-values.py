@@ -10,12 +10,14 @@ import json
 import os
 from pathlib import Path
 import stat
+import sys
 import tempfile
 from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aegis.core_values import CORE_VALUES, SCHEMA, canonical_payload
 
 
