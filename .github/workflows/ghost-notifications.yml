@@ -15,7 +15,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Send email notice when SMTP secrets are configured
-        if: ${{ secrets.AEGIS_NOTIFY_EMAIL_TO != '' && secrets.AEGIS_NOTIFY_EMAIL_FROM != '' && secrets.AEGIS_SMTP_HOST != '' && secrets.AEGIS_SMTP_USERNAME != '' && secrets.AEGIS_SMTP_PASSWORD != '' }}
         env:
           TO_ADDR: ${{ secrets.AEGIS_NOTIFY_EMAIL_TO }}
           FROM_ADDR: ${{ secrets.AEGIS_NOTIFY_EMAIL_FROM }}
@@ -28,8 +27,16 @@ jobs:
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           python - <<'PY'
-          import os, smtplib
+          import os
+          import smtplib
           from email.message import EmailMessage
+
+          required = ("TO_ADDR", "FROM_ADDR", "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD")
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              print("Email notification skipped: required SMTP settings are not configured.")
+              raise SystemExit(0)
+
           msg = EmailMessage()
           msg["Subject"] = f"AEGIS ghost test: {os.environ['STATUS']}"
           msg["From"] = os.environ["FROM_ADDR"]
@@ -46,10 +53,10 @@ jobs:
               server.starttls()
               server.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
               server.send_message(msg)
+          print("Email notification sent.")
           PY
 
       - name: Send SMS through Twilio when SMS secrets are configured
-        if: ${{ secrets.AEGIS_TWILIO_ACCOUNT_SID != '' && secrets.AEGIS_TWILIO_AUTH_TOKEN != '' && secrets.AEGIS_TWILIO_FROM != '' && secrets.AEGIS_NOTIFY_SMS_TO != '' }}
         env:
           TWILIO_ACCOUNT_SID: ${{ secrets.AEGIS_TWILIO_ACCOUNT_SID }}
           TWILIO_AUTH_TOKEN: ${{ secrets.AEGIS_TWILIO_AUTH_TOKEN }}
@@ -58,6 +65,11 @@ jobs:
           STATUS: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
+          if [ -z "$TWILIO_ACCOUNT_SID" ] || [ -z "$TWILIO_AUTH_TOKEN" ] || [ -z "$TWILIO_FROM" ] || [ -z "$SMS_TO" ]; then
+            echo "SMS notification skipped: required Twilio settings are not configured."
+            exit 0
+          fi
+
           MESSAGE="AEGIS ghost test: ${STATUS}. Review: ${RUN_URL}. Passing tests do not authorize production deployment."
           curl --fail --silent --show-error --max-time 20 \
             --user "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN" \
@@ -66,3 +78,4 @@ jobs:
             --data-urlencode "Body=$MESSAGE" \
             "https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID/Messages.json" \
             --output /dev/null
+          echo "SMS notification submitted to Twilio."
