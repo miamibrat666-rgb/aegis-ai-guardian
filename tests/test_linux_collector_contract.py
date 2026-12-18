@@ -59,3 +59,24 @@ def test_linux_collector_does_not_contain_host_control_or_shell_execution():
     assert '["journalctl"' in source
     assert "os.system(" not in source
     assert "subprocess.Popen" not in source
+
+
+def test_linux_auditd_reports_suspicious_web_service_account_execution_only():
+    event = {
+        "SYSLOG_IDENTIFIER": "auditd",
+        "MESSAGE": 'type=SYSCALL key="aegis_web_exec" exe="/usr/bin/bash" comm="bash"',
+    }
+    assert MODULE.classify(event) == "web_server_process_anomaly"
+    benign = {
+        "SYSLOG_IDENTIFIER": "auditd",
+        "MESSAGE": 'type=SYSCALL key="aegis_web_exec" exe="/usr/bin/php-fpm" comm="php-fpm"',
+    }
+    assert MODULE.classify(benign) is None
+
+
+def test_linux_auditd_reports_approved_critical_file_watch_key():
+    event = {
+        "SYSLOG_IDENTIFIER": "auditd",
+        "MESSAGE": 'type=SYSCALL key="aegis_critical_file_watch" name="/etc/ssh/sshd_config"',
+    }
+    assert MODULE.classify(event) == "unauthorized_config_change"
