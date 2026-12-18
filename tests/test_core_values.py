@@ -7,7 +7,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from aegis.core_values import (
+from aegis.guardian import Decision, Guardian\n\nfrom aegis.core_values import (
     CORE_VALUES,
     SCHEMA,
     CoreValuesIntegrity,
@@ -116,6 +116,18 @@ class CoreValuesIntegrityTests(unittest.TestCase):
         result = self.guard.recover(self.recovery, admin_approved=True)
         self.assertFalse(result.ok)
         self.assertTrue(self.quarantine.exists())
+
+
+    def test_guardian_isolates_when_core_values_fail_verification(self):
+        self.active.write_text("{}")
+        guardian = Guardian(self.root / "guardian-state", core_values_guard=self.guard)
+        result = guardian.inspect("ordinary harmless request")
+        self.assertEqual(result.decision, Decision.ISOLATED)
+        self.assertEqual(result.rule_id, "core_values_integrity_failure")
+
+    def test_guardian_allows_only_after_verified_bundle(self):
+        guardian = Guardian(self.root / "guardian-state", core_values_guard=self.guard)
+        self.assertEqual(guardian.inspect("ordinary harmless request").decision, Decision.ALLOW)
 
     def test_symlink_bundle_rejected(self):
         target = self.root / "target.json"
