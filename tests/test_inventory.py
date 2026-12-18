@@ -72,4 +72,4 @@ def test_inventory_api_rejects_extra_package_fields(monkeypatch):
         json={"packages": [{"purl": "pkg:pypi/example", "command": "do-not-run"}]},
         headers={"Authorization": "Bearer " + "y" * 40},
     )
-    assert response.status_code == 502
+    assert response.status_code == 422
