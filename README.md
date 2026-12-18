@@ -27,3 +27,11 @@ AEGIS is expanding toward a shared framework for both individual protection and 
 - [Roadmap](docs/ROADMAP.md)
 
 "Universal" means an open standard that participating systems can adopt. It does not mean remote control over unrelated AI services. The current Python code remains an early prototype and is not production-ready.
+
+
+## Defensive honeypot
+
+AEGIS now includes a low-interaction decoy listener for authorized defensive
+monitoring. It records limited connection metadata when a visitor touches a
+decoy route; it does not collect credentials or access a visitor's device.
+See [Honeypot guide](docs/HONEYPOT.md).
