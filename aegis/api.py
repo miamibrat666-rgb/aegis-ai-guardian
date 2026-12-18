@@ -4,6 +4,7 @@ Only inspect text explicitly submitted by an integrating client. This API is
 not a universal safeguard, threat attribution system, or emergency service.
 """
 import hashlib
+import json
 import hmac
 import os
 import threading
