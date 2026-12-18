@@ -46,3 +46,41 @@ AEGIS may propose fixes and produce test evidence. It may not approve its own ch
 The workflow in `.github/workflows/ghost-environment.yml` provides an automated CI ghost gate for pull requests. To make it an enforceable repository rule, an administrator must configure GitHub branch protection/rulesets for `main` and require the exact check named **Ghost environment — regression, dependency, and safety checks** (and any other required checks), require pull requests and approvals, and disallow bypass/direct pushes except a documented emergency process.
 
 A separate Render staging service/environment must be provisioned and verified before production promotion can be called fully staged. The existing production Render auto-deploy setting must also be changed to manual deployment by an authorized operator. Those external settings are not changed by this pull request.
+
+
+## All programs that can affect production
+
+The same gate applies regardless of how a change originates. This includes human-written code, AI-generated code, autonomous agents, scheduled jobs, third-party integrations, plugins, deployment tools, infrastructure-as-code, database migrations, configuration managers, security-policy/rule updates, and administrative scripts.
+
+- Any component with the ability to write to production, deploy releases, change configuration, alter data, rotate credentials, or change access controls is a production-impacting component.
+- Such components must not receive standing production write credentials. Use separate identities and least privilege; keep production credentials out of pull-request and ghost-test jobs.
+- Changes to these components, their permissions, prompts, models, dependencies, or workflows must pass the ghost gate and human review.
+- Production write/deploy capability must be restricted to a dedicated release process after staging verification and explicit human approval.
+- Record the source commit, artifact/version, reviewer, approval, deployment identity, and rollback target for every production change.
+- A runtime program that was not part of the approved release, or whose integrity cannot be verified, must not be granted production write access. Operators should revoke its access through their approved incident procedure and investigate; AEGIS must not retaliate or take destructive actions.
+
+This policy covers software that can affect the main system, not only software named AEGIS. It does not automatically discover every program in an environment; operators must inventory production-connected programs and enforce identity and network boundaries.
+
+## Email and SMS notifications
+
+An optional GitHub Actions workflow, `.github/workflows/ghost-notifications.yml`, sends a completion notice after the ghost workflow finishes. Email and SMS are independently optional and activate only when the corresponding GitHub Actions repository secrets are configured.
+
+Email secrets:
+- `AEGIS_NOTIFY_EMAIL_TO`
+- `AEGIS_NOTIFY_EMAIL_FROM`
+- `AEGIS_SMTP_HOST`
+- `AEGIS_SMTP_PORT`
+- `AEGIS_SMTP_USERNAME`
+- `AEGIS_SMTP_PASSWORD`
+
+SMS secrets (Twilio):
+- `AEGIS_TWILIO_ACCOUNT_SID`
+- `AEGIS_TWILIO_AUTH_TOKEN`
+- `AEGIS_TWILIO_FROM`
+- `AEGIS_NOTIFY_SMS_TO`
+
+Configure these in the repository's Settings → Secrets and variables → Actions. Never put passwords, tokens, or phone/email details in source code or chat. Use a verified sender and recipient with your provider. Notifications contain workflow status and links only, not secrets, logs, prompts, or sensitive telemetry. If a channel is not configured, it is skipped. Notification delivery is best-effort and is not itself a release approval or a substitute for checking the workflow result.
+
+## Enforceability
+
+The PR adds workflow and policy files only. GitHub branch protection/rulesets, required status checks, required reviewers, production Render manual-deploy settings, a separate staging service, and notification secrets must still be configured and verified by an authorized repository/workspace administrator. Until then, the policy is documented and automated checks are proposed, but the production gate is not fully enforced.
