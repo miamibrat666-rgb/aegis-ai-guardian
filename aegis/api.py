@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
 from .self_check import run_self_check, repair_state_storage
+from .federation import router as federation_router
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -122,6 +123,8 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+app.include_router(federation_router)
 
 MAX_BODY_BYTES = 128_000
 RATE_LIMIT_REQUESTS = 60
