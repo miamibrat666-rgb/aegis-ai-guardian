@@ -92,6 +92,13 @@ def verify_chain(entries: Iterable[Mapping[str, Any]]) -> dict:
         if not isinstance(entry, Mapping):
             return {"valid": False, "checked": checked, "failure_index": index,
                     "reason": "record_not_mapping"}
+        expected_keys = {
+            "sequence", "occurred_at", "actor_ref", "event_type", "object_ref",
+            "outcome", "request_id", "previous_hash", "entry_hash",
+        }
+        if set(entry.keys()) != expected_keys:
+            return {"valid": False, "checked": checked, "failure_index": index,
+                    "reason": "unexpected_record_fields"}
         payload = {key: entry.get(key) for key in (
             "sequence", "occurred_at", "actor_ref", "event_type", "object_ref",
             "outcome", "request_id", "previous_hash",
