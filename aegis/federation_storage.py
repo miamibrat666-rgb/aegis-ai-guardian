@@ -6,6 +6,7 @@ DATABASE_URL is configured, all advisories and replay nonces use PostgreSQL.
 import os
 import threading
 import time
+import uuid
 from typing import Any
 
 import psycopg
@@ -85,6 +86,11 @@ class PostgresFederationStore:
     def save_advisory(self, record: dict[str, Any]) -> None:
         self.ensure_schema()
         with self._connect() as conn:
+            # Retain expired advisories briefly for operational review, then purge.
+            conn.execute(
+                "DELETE FROM aegis_advisories WHERE expires_at < %s",
+                (int(time.time()) - 7 * 24 * 60 * 60,),
+            )
             conn.execute("""
                 INSERT INTO aegis_advisories (
                     advisory_id, source_node, category, confidence, scope, summary,
@@ -94,7 +100,7 @@ class PostgresFederationStore:
                     %(summary)s, %(issued_at)s, %(expires_at)s, %(evidence_ref)s,
                     %(recommended_actions)s, %(status)s, %(received_at)s
                 )
-            """, {**record, "recommended_actions": Jsonb(record["recommended_actions"])})
+            """, {**record, "advisory_id": uuid.UUID(record["advisory_id"]), "recommended_actions": Jsonb(record["recommended_actions"])})
 
     def list_advisories(self, since: int, limit: int, now: int) -> list[dict[str, Any]]:
         self.ensure_schema()
