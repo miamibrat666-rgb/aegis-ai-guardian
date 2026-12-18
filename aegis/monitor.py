@@ -81,7 +81,9 @@ class ReadOnlyMonitor:
         self._lock = threading.Lock()
         self._recent: Deque[Tuple[datetime, MonitorEvent]] = deque(maxlen=self.MAX_EVENTS)
         self._alerts: Deque[Alert] = deque(maxlen=self.MAX_ALERTS)
-        self._seen_ids: Deque[str] = deque(maxlen=self.MAX_EVENTS)
+        # Event IDs are scoped to their authenticated source. A hostile or faulty
+        # connector must not suppress another connector's independent event.
+        self._seen_ids: Deque[Tuple[str, str]] = deque(maxlen=self.MAX_EVENTS)
         self._seen_set = set()
 
     def ingest(self, event: MonitorEvent, now=None) -> dict:
@@ -92,13 +94,14 @@ class ReadOnlyMonitor:
             raise ValueError("event is older than the accepted 24-hour window")
 
         with self._lock:
-            if event.event_id in self._seen_set:
+            event_key = (event.source_id, event.event_id)
+            if event_key in self._seen_set:
                 return {"accepted": False, "duplicate": True, "alert": None}
             if len(self._seen_ids) == self.MAX_EVENTS:
                 oldest = self._seen_ids[0]
                 self._seen_set.discard(oldest)
-            self._seen_ids.append(event.event_id)
-            self._seen_set.add(event.event_id)
+            self._seen_ids.append(event_key)
+            self._seen_set.add(event_key)
 
             cutoff = now - self.WINDOW
             while self._recent and self._recent[0][0] < cutoff:
@@ -161,7 +164,9 @@ class ReadOnlyMonitor:
     def _make_alert(event, now, severity, confidence, category, summary, event_refs):
         # Alert ID is derived from opaque event references, not personal or facility data.
         import hashlib
-        material = "|".join(sorted(event_refs)) + "|" + category
+        # Include source and asset scope so independent connectors cannot create
+        # colliding alert identifiers with the same opaque event ID.
+        material = event.source_id + "|" + event.asset_ref + "|" + "|".join(sorted(event_refs)) + "|" + category
         alert_id = hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
         return Alert(
             alert_id=alert_id,
