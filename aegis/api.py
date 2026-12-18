@@ -1,17 +1,31 @@
 """Authenticated HTTP API for the AEGIS defensive prototype.
 
-This service only inspects text explicitly submitted by an integrating client.
-It does not monitor unrelated systems, determine guilt, or contact authorities.
+Only inspect text explicitly submitted by an integrating client. This API is
+not a universal safeguard, threat attribution system, or emergency service.
 """
+import hashlib
 import hmac
 import os
-from pathlib import Path
+import threading
+import time
+from collections import deque
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .guardian import Guardian
+
+_ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        "AEGIS_ALLOWED_HOSTS",
+        "aegis-ai-guardian-api.onrender.com,localhost,127.0.0.1,testserver",
+    ).split(",")
+    if host.strip()
+]
 
 app = FastAPI(
     title="AEGIS AI Guardian API",
@@ -19,11 +33,25 @@ app = FastAPI(
         "Experimental defensive prototype. Integrating clients explicitly submit "
         "text for rule-based inspection. Not a certified or universal safeguard."
     ),
-    version="0.1.0",
+    version="0.2.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
+
+# A critical-pattern match must not let an unauthenticated caller permanently
+# isolate the whole shared service. Hosted API requests block and log instead.
+_guardian = Guardian(
+    state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
+    auto_isolate=False,
 )
 
-_state_dir = Path(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
-_guardian = Guardian(state_dir=_state_dir, auto_isolate=True)
+MAX_BODY_BYTES = 128_000
+RATE_LIMIT_REQUESTS = 60
+RATE_LIMIT_WINDOW_SECONDS = 60
+_rate_lock = threading.Lock()
+_rate_events = {}
 
 
 class InspectionRequest(BaseModel):
@@ -36,16 +64,66 @@ class InspectionResponse(BaseModel):
     reason: str
 
 
-def _authorize(authorization: Optional[str]) -> None:
+def _authorize(authorization: Optional[str]) -> str:
     expected = os.getenv("AEGIS_API_KEY", "")
     if len(expected) < 32:
         raise HTTPException(
             status_code=503,
             detail="Inspection is disabled until an administrator configures AEGIS_API_KEY.",
         )
-    scheme, _, supplied = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not supplied or not hmac.compare_digest(supplied, expected):
+    scheme, separator, supplied = (authorization or "").partition(" ")
+    if (
+        not separator
+        or scheme.lower() != "bearer"
+        or not supplied
+        or not hmac.compare_digest(supplied, expected)
+    ):
         raise HTTPException(status_code=401, detail="Valid bearer token required.")
+    # Store only a one-way identifier in the in-memory rate limiter.
+    return hashlib.sha256(expected.encode("utf-8")).hexdigest()
+
+
+def _enforce_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+    with _rate_lock:
+        events = _rate_events.setdefault(key, deque())
+        while events and events[0] <= cutoff:
+            events.popleft()
+        if len(events) >= RATE_LIMIT_REQUESTS:
+            raise HTTPException(
+                status_code=429,
+                detail="Rate limit exceeded. Retry after the current 60-second window.",
+                headers={"Retry-After": "60"},
+            )
+        events.append(now)
+        # Bound memory if many distinct keys ever appear.
+        if len(_rate_events) > 10_000:
+            stale_keys = [k for k, v in _rate_events.items() if not v or v[-1] <= cutoff]
+            for stale_key in stale_keys:
+                _rate_events.pop(stale_key, None)
+
+
+@app.middleware("http")
+async def security_headers_and_body_limit(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request body exceeds the 128 KB limit."},
+                )
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length."})
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 
 @app.get("/healthz")
@@ -59,8 +137,9 @@ def inspect(
     request: InspectionRequest,
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ):
-    """Inspect caller-submitted text. Raw text is not included in AEGIS audit records."""
-    _authorize(authorization)
+    """Inspect caller-submitted text. Raw text is not included in audit records."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
     result = _guardian.inspect(request.text)
     return InspectionResponse(
         decision=result.decision.value,
