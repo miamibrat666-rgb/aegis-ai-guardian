@@ -68,3 +68,12 @@ observation and submit only bounded metadata. AEGIS does not scan IIS, inspect m
 collect memory, ingest raw logs, identify an attacker, block traffic, rotate credentials,
 or execute containment. Alerts remain advisory, require human review, and set
 `automatic_action=false`. Test with synthetic events only.
+
+
+Additional current-campaign categories include `web_server_process_anomaly`
+(for suspicious web-server worker behavior), `unpatched_critical_asset` (from an
+approved vulnerability inventory source), and `lateral_movement_indicator`.
+They are advisory indicators, not proof of compromise. AEGIS does not determine
+whether a specific IIS/.NET server is vulnerable unless an authorized inventory
+connector supplies that finding. Operators must use vendor patch guidance and
+approved incident-response procedures; AEGIS does not patch or reboot systems.
