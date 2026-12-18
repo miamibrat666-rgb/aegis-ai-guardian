@@ -34,11 +34,16 @@ Advisories contain a category, confidence, bounded summary, scope, timestamps, o
 
 Every accepted advisory is marked `unverified`. It is a signal for independent validation, never proof of wrongdoing, an instruction, or permission to take action. Each recipient must independently verify context and decide whether any local safeguard is warranted. The network does not send remote commands, disable systems, or contact law enforcement.
 
-## Current limitations
+## Storage modes and limitations
 
-This pilot stores advisories and replay-protection nonces in process memory. They are lost on restart or free-tier sleep, and separate instances do not share state. There is no durable database, member self-enrollment, quorum protocol, trust scoring, push delivery, or staffed response team. Do not use it for real emergency response or production threat intelligence.
+- Without `DATABASE_URL`, local development uses in-memory storage; records and replay protection are lost on restart.
+- With a Render-linked PostgreSQL `DATABASE_URL`, advisories and replay nonces are persisted. A database primary key enforces nonce uniqueness across instances. If the configured database is unavailable, federation operations fail closed with HTTP 503 instead of reverting to memory.
+- Expired advisory records are retained for up to seven days, then purged during a later advisory write. Nonces expire after ten minutes.
+- `GET /v1/network/status` reports the active storage mode and database connectivity without exposing credentials.
 
-The first pilot is suitable only for synthetic test alerts and a small number of explicitly authorized nodes. Before production, add durable storage with transactional nonce uniqueness, multi-instance coordination, key management, member revocation, audit retention/deletion controls, independent security review, and a human incident-response process.
+See [POSTGRES-FEDERATION.md](POSTGRES-FEDERATION.md) for Render setup and first-node onboarding. PostgreSQL support is code-complete on the feature branch but is not active on the live service until a database is provisioned, linked as `DATABASE_URL`, and the branch is deployed.
+
+There is still no automated member self-enrollment, quorum protocol, trust scoring, push delivery, or staffed response team. The first pilot remains limited to synthetic test alerts and explicitly authorized operators. Before production, add managed connection pooling, migrations, tested backup/restore, member revocation and key rotation, retention controls, independent security review, and a human incident-response process. Do not use it for real emergency response or production threat intelligence.
 
 
 ## Python member-node client
