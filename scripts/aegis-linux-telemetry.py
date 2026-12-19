@@ -73,8 +73,8 @@ def classify(record: dict) -> str | None:
         # The system owner must scope this audit key to the web service account's
         # execve events. Process details are evaluated locally and never transmitted.
         if WEB_EXEC_AUDIT_KEY in message:
-            executable = re.search(r'\\bexe="([^"]+)"', message)
-            comm = re.search(r'\\bcomm="([^"]+)"', message)
+            executable = re.search(r'\bexe="([^"]+)"', message)
+            comm = re.search(r'\bcomm="([^"]+)"', message)
             candidate = executable.group(1) if executable else (
                 comm.group(1) if comm else ""
             )
