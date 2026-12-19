@@ -191,10 +191,13 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     const greeting = document.getElementById('aegisLoginGreeting');
     greeting.textContent = name ? 'Welcome back, ' + name + '. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.' : 'Welcome back. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.';
   });
-  if (!('speechSynthesis' in window)) {
+  if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
     voiceSelect.innerHTML = '<option>Speech is not supported in this browser</option>';
     document.getElementById('speakButton').disabled = true;
-    status.textContent = 'This browser does not support built-in speech. Try an up-to-date browser.';
+    document.getElementById('enableWelcomeVoice').disabled = true;
+    document.getElementById('stopWelcomeVoice').disabled = true;
+    status.textContent = 'This browser does not support built-in speech. The AEGIS face and written welcome remain available.';
+    document.getElementById('welcomeVoiceStatus').textContent = 'Speech is unavailable in this browser. The written welcome is still available.';
     return;
   }
   let availableVoices = [];
