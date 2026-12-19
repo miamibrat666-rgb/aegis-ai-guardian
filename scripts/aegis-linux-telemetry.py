@@ -24,6 +24,7 @@ MAX_BODY = 1024 * 1024
 # rules. This collector never installs or changes those rules.
 WEB_EXEC_AUDIT_KEY = "aegis_web_exec"
 CRITICAL_FILE_AUDIT_KEY = "aegis_critical_file_watch"
+IDENTITY_CHANGE_AUDIT_KEY = "aegis_identity_change"
 SUSPICIOUS_WEB_CHILDREN = {
     "sh", "bash", "dash", "zsh", "python", "python3", "perl", "php",
     "nc", "ncat", "netcat", "socat", "curl", "wget", "busybox", "base64",
@@ -80,6 +81,11 @@ def classify(record: dict) -> str | None:
             )
             if candidate.rsplit("/", 1)[-1].lower() in SUSPICIOUS_WEB_CHILDREN:
                 return "web_server_process_anomaly"
+
+        # The system owner may scope this key to identity and privilege files such as
+        # /etc/passwd, /etc/group, /etc/gshadow, /etc/sudoers, and approved sudoers.d files.
+        if IDENTITY_CHANGE_AUDIT_KEY in message:
+            return "identity_privilege_change"
 
         # The system owner must scope this key to approved critical config paths.
         if CRITICAL_FILE_AUDIT_KEY in message:
