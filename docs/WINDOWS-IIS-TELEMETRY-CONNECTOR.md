@@ -18,10 +18,13 @@ or modify the host. It does not read IIS request bodies or upload raw IIS logs.
 | Windows source | Local observation | AEGIS category |
 | --- | --- | --- |
 | Security 4625 | Failed logon | `auth_failure` |
+| Security 4720, 4728, 4732, 4756 | Account created or member added to a security-enabled group | `identity_privilege_change` |
 | Security 1102 | Security audit log cleared | `security_control_disabled` |
 | System 7045 | New service installed | `unauthorized_config_change` |
 | Windows Defender Operational 1116 | Antimalware detection | `malware_detected` |
 | Security 4688 | Selected suspicious child process of IIS worker `w3wp.exe` | `web_server_process_anomaly` |
+
+Account and group-change events are intentionally broad: approved identity administration can trigger them. The collector omits account and group names, so an operator must investigate in the source system. The connector does not infer that every new account or group change is malicious.
 
 These are signals, not proof of compromise. Legitimate administration can install
 services or launch tools from an IIS worker context. AEGIS creates advisory alerts
