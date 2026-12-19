@@ -47,3 +47,49 @@ text explicitly submitted by an authorized integrating client.
 In the Render service environment, set `AEGIS_API_KEY` to a randomly generated
 secret with at least 32 characters. Keep it private and rotate it if exposed.
 For a custom hostname, set `AEGIS_ALLOWED_HOSTS` to include that exact host.
+
+
+## Layered self-protection proposal
+
+The runtime adds defense-in-depth checks that fail closed when configured
+credentials are reused or malformed:
+
+1. **Identity boundary:** protected API routes require the service bearer
+   credential; monitoring connectors additionally require a unique source token.
+2. **Credential separation:** the API key, each connector token, and each
+   repair-approver token must be distinct. Reuse causes protected API access to
+   fail closed. Secrets are compared in memory and are never returned by the
+   posture endpoint.
+3. **Request boundary:** the API enforces a complete-body size limit, strict
+   request models, trusted-host validation, and security response headers.
+4. **Visibility:** authenticated `GET /v1/security/posture` reports only
+   configuration statuses, never secret values. The authenticated self-check
+   includes this report.
+5. **Two-person recovery:** the limited local state-storage repair now requires
+   two separately configured approver credentials, sent in
+   `X-AEGIS-Repair-Approver-One` and `X-AEGIS-Repair-Approver-Two`. The
+   approver tokens must be distinct from each other, the API key, and connector
+   tokens. The former single `AEGIS_REPAIR_APPROVAL_TOKEN` is not accepted.
+   Until both new credentials are configured, repair remains disabled.
+6. **Browser/device privacy:** API responses prohibit camera, microphone, and
+   geolocation access through Permissions-Policy; cross-origin resource sharing
+   remains unconfigured/denied by default.
+
+### Configuration
+
+- `AEGIS_API_KEY`: at least 32 characters.
+- `AEGIS_MONITOR_SOURCE_KEYS`: optional JSON object mapping each source ID to
+  its own unique token of at least 32 characters.
+- `AEGIS_REPAIR_APPROVER_ONE_TOKEN` and
+  `AEGIS_REPAIR_APPROVER_TWO_TOKEN`: two distinct tokens, each at least 32
+  characters, held by different authorized people. Never reuse the API key or
+  a connector token.
+- `AEGIS_ALLOWED_HOSTS`: explicit comma-separated host allowlist; do not use
+  wildcard hosts.
+
+The new checks are application-layer safeguards, not a hardware root of trust.
+They do not protect a compromised hosting account, host administrator, runtime,
+deployment pipeline, or secret store. They do not replace upstream WAF/DDoS
+controls, distributed rate limiting, phishing-resistant human authentication,
+independent backups, audit storage, or a security assessment. The free-host
+prototype remains unsuitable for safety-critical or emergency reliance.
