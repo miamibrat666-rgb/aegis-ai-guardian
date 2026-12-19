@@ -86,3 +86,47 @@ No production integration until:
 
 No paid infrastructure, production configuration, secrets, live traffic, or
 automatic remediation are included in this change.
+
+## Sleeper Guardian: dormant sixth layer
+
+The Sleeper Guardian is a separately administered, normally dormant recovery
+coordinator. It is not another copy of the primary runtime and must not share
+its credentials, deployment pipeline, or writable state. It is intended to
+activate only after all five layers have independently reported failure or
+suspected compromise.
+
+### Wake conditions
+
+The prototype in `aegis/sleeper_guardian.py` requires:
+- Exactly five distinct layer IDs and auditable evidence references.
+- Independently authenticated failure attestations from all five layers.
+- The sleeper's own software integrity and immutable core-values reference to
+  verify successfully.
+- A clean recovery snapshot and an isolated control channel to be verified.
+
+Signature/authentication verification is not implemented by this pure policy
+module; the production caller must use an independently reviewed trust system,
+with separate keys and anti-replay controls. A caller must never set the
+`independently_authenticated` flag based only on an unauthenticated health API.
+
+### Restricted wake behavior
+
+On a valid wake decision, the module returns a plan to alert, freeze new AEGIS
+deployments, isolate suspected compromised AEGIS nodes, preserve tamper-evident
+evidence, protect verified backups, and begin clean-room recovery assessment.
+Restoring service still requires two human approvals. The module does not run
+these actions, modify infrastructure, revoke credentials, or control any
+external or critical system. It cannot guarantee that every attack is stopped.
+
+If its own integrity, core values, recovery snapshot, or isolated control channel
+cannot be verified, it blocks wake and raises an alert only. The safest response
+to an untrusted last-resort controller is not to grant it more authority.
+
+### Additional acceptance tests
+
+- All five attestations authenticated, distinct, fresh, and replay-protected.
+- Forged, replayed, delayed, contradictory, or missing attestations.
+- Sleeper integrity tampering and compromised core-values reference.
+- Recovery snapshot corruption and control-channel loss.
+- Sleeper cannot issue commands beyond its explicit AEGIS-only containment scope.
+- Two-person restoration approval, auditability, and clean-room recovery drills.
