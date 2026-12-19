@@ -30,7 +30,8 @@ def canonical(value: dict) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
-def verify_ledger(path: Path = LEDGER) -> tuple[str, int]:
+def verify_ledger(path: Path | None = None) -> tuple[str, int]:
+    path = path or LEDGER
     if not path.exists():
         return GENESIS, 0
     if path.stat().st_size > MAX_LEDGER_BYTES:
