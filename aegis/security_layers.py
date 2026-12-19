@@ -31,7 +31,7 @@ def inspect_security_configuration(environ: Mapping[str, str] | None = None) -> 
 
     hosts = [item.strip() for item in allowed_raw.split(",") if item.strip()]
     checks["trusted_hosts"] = (
-        "pass" if hosts and "*" not in hosts and all("/" not in host for host in hosts) else "fail"
+        "pass" if hosts and all("*" not in host and "/" not in host for host in hosts) else "fail"
     )
 
     source_keys = {}
