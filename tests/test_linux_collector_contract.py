@@ -74,6 +74,14 @@ def test_linux_auditd_reports_suspicious_web_service_account_execution_only():
     assert MODULE.classify(benign) is None
 
 
+def test_linux_auditd_reports_identity_privilege_change_key():
+    event = {
+        "SYSLOG_IDENTIFIER": "auditd",
+        "MESSAGE": 'type=SYSCALL key="aegis_identity_change" name="/etc/sudoers"',
+    }
+    assert MODULE.classify(event) == "identity_privilege_change"
+
+
 def test_linux_auditd_reports_approved_critical_file_watch_key():
     event = {
         "SYSLOG_IDENTIFIER": "auditd",
