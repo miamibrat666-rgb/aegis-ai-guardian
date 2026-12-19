@@ -34,7 +34,7 @@ text explicitly submitted by an authorized integrating client.
   reports, or chat. Browser/mobile clients should call through a trusted backend.
 - The self-check endpoint is an operational smoke check, not an independent auditor.
   The repair endpoint only checks/creates the configured state directory and requires
-  a separate operator token plus explicit confirmation. It cannot rewrite policies.
+  two distinct approver credentials plus explicit confirmation. It cannot rewrite policies.
 - Add independent penetration testing, dependency scanning, backup/restore
   drills, external alerting, and a documented incident-response process before production.
 - A pattern match is not proof of intent or identity. Human review is required
@@ -87,7 +87,7 @@ credentials are reused or malformed:
 - `AEGIS_ALLOWED_HOSTS`: explicit comma-separated host allowlist; do not use
   wildcard hosts.
 
-The new checks are application-layer safeguards, not a hardware root of trust.
+Authenticated `/v1/self-check` and `/v1/security/posture` remain available for diagnosis during a degraded security posture; other protected operations fail closed.\n\nThe new checks are application-layer safeguards, not a hardware root of trust.
 They do not protect a compromised hosting account, host administrator, runtime,
 deployment pipeline, or secret store. They do not replace upstream WAF/DDoS
 controls, distributed rate limiting, phishing-resistant human authentication,
