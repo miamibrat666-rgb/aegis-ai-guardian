@@ -62,10 +62,13 @@ def test_unhealthy_or_unverified_standby_is_skipped():
     assert result.proposed_node_id == "node-2"
 
 
-def test_recovery_copy_too_old_is_skipped():
-    nodes = fleet(bad_candidate=Layer.HOT_STANDBY, stale_dr=True)
+def test_stale_disaster_recovery_copy_is_skipped():
+    nodes = fleet(stale_dr=True)
+    nodes[1] = NodeEvidence(Layer.HOT_STANDBY, "node-1", "domain-1", Health.UNKNOWN, False, False, False, 60)
+    nodes[2] = NodeEvidence(Layer.WARM_STANDBY, "node-2", "domain-2", Health.UNKNOWN, False, False, False, 60)
     result = evaluate_failover(nodes)
-    assert result.proposed_node_id == "node-2"
+    assert result.proposed_node_id == "node-4"
+    assert "disaster_recovery rejected: recovery copy is too old" in result.reasons
 
 
 def test_duplicate_failure_domain_blocks_all_failover():
