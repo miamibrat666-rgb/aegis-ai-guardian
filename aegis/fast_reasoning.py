@@ -6,12 +6,10 @@ or network access, and it never performs a response action.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Iterable
 
 MAX_SIGNALS = 64
-MAX_WORKERS = 4
 SEVERITY_WEIGHT = {"LOW": 0.20, "MEDIUM": 0.45, "HIGH": 0.75, "CRITICAL": 1.0}
 FAMILY_RULES = {
     "identity": {"auth_failure", "identity_privilege_change", "credential_material_exposure"},
@@ -79,13 +77,16 @@ def analyze(signals: Iterable[Signal]) -> dict:
         seen.add(signal.event_id)
         bounded.append(signal)
 
-    grouped = {
-        family: tuple(s for s in bounded if s.event_type in event_types)
-        for family, event_types in FAMILY_RULES.items()
-    }
-    tasks = tuple(grouped.items())
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        hypotheses = tuple(pool.map(_score_family, tasks))
+    grouped = {family: [] for family in FAMILY_RULES}
+    for signal in bounded:
+        for family, event_types in FAMILY_RULES.items():
+            if signal.event_type in event_types:
+                grouped[family].append(signal)
+    # Fan out independent hypotheses from one bounded pass; no remote model calls.
+    hypotheses = tuple(
+        _score_family((family, tuple(grouped[family])))
+        for family in FAMILY_RULES
+    )
 
     ordered = sorted(hypotheses, key=lambda h: (-h.score, h.family))
     top = ordered[0] if ordered else Hypothesis("none", 0.0, 0, ())
@@ -99,7 +100,7 @@ def analyze(signals: Iterable[Signal]) -> dict:
         priority = "low_review"
 
     return {
-        "engine": "classical_parallel_hypothesis_scoring",
+        "engine": "classical_multi_hypothesis_fast_path",
         "quantum_hardware_used": False,
         "signals_considered": len(bounded),
         "hypotheses": [
