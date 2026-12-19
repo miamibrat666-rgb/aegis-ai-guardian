@@ -32,7 +32,23 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
 .host-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem}
 .host-panel input,.host-panel select{box-sizing:border-box;width:100%;padding:.7rem;border-radius:.45rem;border:1px solid #52647b;background:#101827;color:#edf2f7;font:inherit}
 .host-greeting{border-left:3px solid #85d7c2;padding:.7rem 1rem;background:#1d3040;border-radius:.25rem}
+
+.aegis-welcome{display:grid;grid-template-columns:116px 1fr;gap:1.2rem;align-items:center;border:1px solid #466078;border-radius:1rem;padding:1.2rem;margin:2rem 0;background:linear-gradient(135deg,#172437,#20384a)}
+.aegis-avatar{width:108px;height:108px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#426b7b,#15283a 72%);border:2px solid #85d7c2;box-shadow:0 0 24px #85d7c233}
+.aegis-avatar svg{width:88px;height:88px}.aegis-avatar .mouth{transform-origin:center;fill:#85d7c2}.aegis-avatar.speaking .mouth{animation:aegis-mouth .22s ease-in-out infinite alternate}
+@keyframes aegis-mouth{from{transform:scaleY(.45)}to{transform:scaleY(1.35)}}
+.aegis-welcome h2{margin:.1rem 0}.aegis-welcome p{margin:.35rem 0}.aegis-welcome button{margin-top:.6rem}
+@media(max-width:520px){.aegis-welcome{grid-template-columns:1fr;text-align:center}.aegis-avatar{margin:auto}}
+@media(prefers-reduced-motion:reduce){.aegis-avatar.speaking .mouth{animation:none}}
 </style></head><body><main>
+<section class="aegis-welcome" aria-labelledby="aegisWelcomeTitle">
+<div class="aegis-avatar" id="aegisAvatar" role="img" aria-label="AEGIS friendly digital guardian face">
+<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 7C26 7 12 24 12 49c0 27 15 43 38 43s38-16 38-43C88 24 74 7 50 7Z" fill="#d7e8e8"/><path d="M17 44C18 20 32 10 50 10s32 10 33 34c-9-8-20-12-33-12S26 36 17 44Z" fill="#27485a"/><ellipse cx="36" cy="51" rx="4.5" ry="6" fill="#173244"/><ellipse cx="64" cy="51" rx="4.5" ry="6" fill="#173244"/><path class="mouth" d="M38 70Q50 78 62 70Q50 88 38 70Z"/></svg>
+</div>
+<div><h2 id="aegisWelcomeTitle">Meet AEGIS</h2><p id="aegisLoginGreeting" aria-live="polite">A friendly face, a clear voice, and a commitment to protect life, prevent harm, and act responsibly.</p>
+<button id="enableWelcomeVoice" type="button">Enable spoken welcome</button><button id="stopWelcomeVoice" type="button" class="secondary">Stop voice</button>
+<p id="welcomeVoiceStatus" class="muted" role="status" aria-live="polite">Voice is optional. Enable it once on this device; your browser may require this first tap before it can speak automatically after login.</p></div>
+</section>
 <div class="tag">FREE • OPEN SOURCE • DEFENSIVE RESEARCH</div><h1>AEGIS AI Guardian</h1>
 <p>A transparent prototype that helps integrated AI applications identify selected risky text patterns and route them to allow, review, block, or gateway-isolation decisions.</p>
 <a class="cta" href="https://github.com/miamibrat666-rgb/aegis-ai-guardian">View source on GitHub</a>
@@ -169,10 +185,19 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
   const textBox = document.getElementById('voiceText');
   const status = document.getElementById('voiceStatus');
   const synth = window.speechSynthesis;
-  if (!('speechSynthesis' in window)) {
+  // Update the visual greeting even when this browser has no speech engine.
+  window.addEventListener('aegis:authenticated-login', event => {
+    const name = event.detail && typeof event.detail.displayName === 'string' ? event.detail.displayName.slice(0, 40) : '';
+    const greeting = document.getElementById('aegisLoginGreeting');
+    greeting.textContent = name ? 'Welcome back, ' + name + '. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.' : 'Welcome back. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.';
+  });
+  if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
     voiceSelect.innerHTML = '<option>Speech is not supported in this browser</option>';
     document.getElementById('speakButton').disabled = true;
-    status.textContent = 'This browser does not support built-in speech. Try an up-to-date browser.';
+    document.getElementById('enableWelcomeVoice').disabled = true;
+    document.getElementById('stopWelcomeVoice').disabled = true;
+    status.textContent = 'This browser does not support built-in speech. The AEGIS face and written welcome remain available.';
+    document.getElementById('welcomeVoiceStatus').textContent = 'Speech is unavailable in this browser. The written welcome is still available.';
     return;
   }
   let availableVoices = [];
@@ -196,6 +221,36 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
   }
   loadVoices();
   if (typeof synth.onvoiceschanged !== 'undefined') synth.onvoiceschanged = loadVoices;
+  const welcomeAvatar = document.getElementById('aegisAvatar');
+  const welcomeGreeting = document.getElementById('aegisLoginGreeting');
+  const welcomeVoiceStatus = document.getElementById('welcomeVoiceStatus');
+  const welcomeVoiceKey = 'aegis.login.voice.enabled.v1';
+  let welcomeVoiceEnabled = false;
+  try { welcomeVoiceEnabled = localStorage.getItem(welcomeVoiceKey) === 'true'; } catch (_) {}
+  const welcomeButton = document.getElementById('enableWelcomeVoice');
+  function speakWelcome() {
+    if (!welcomeVoiceEnabled || !('speechSynthesis' in window)) return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(welcomeGreeting.textContent);
+    const selected = voiceSelect.value;
+    if (selected !== '' && availableVoices[Number(selected)]) utterance.voice = availableVoices[Number(selected)];
+    utterance.rate = 0.94; utterance.pitch = 1;
+    utterance.onstart = () => { welcomeAvatar.classList.add('speaking'); welcomeVoiceStatus.textContent = 'AEGIS is welcoming you.'; };
+    utterance.onend = () => { welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Welcome message finished.'; };
+    utterance.onerror = () => { welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Voice playback was unavailable. You can still read the welcome message.'; };
+    synth.speak(utterance);
+  }
+  welcomeButton.textContent = welcomeVoiceEnabled ? 'Voice welcome enabled' : 'Enable spoken welcome';
+  window.addEventListener('aegis:authenticated-login', () => { if (welcomeVoiceEnabled) speakWelcome(); });
+  welcomeButton.addEventListener('click', () => {
+    welcomeVoiceEnabled = !welcomeVoiceEnabled;
+    try { localStorage.setItem(welcomeVoiceKey, String(welcomeVoiceEnabled)); } catch (_) {}
+    welcomeButton.textContent = welcomeVoiceEnabled ? 'Disable spoken welcome' : 'Enable spoken welcome';
+    if (welcomeVoiceEnabled) { welcomeVoiceStatus.textContent = 'Voice welcome enabled on this device.'; speakWelcome(); }
+    else { synth.cancel(); welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Spoken welcome disabled.'; }
+  });
+  document.getElementById('stopWelcomeVoice').addEventListener('click', () => { synth.cancel(); welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Speech stopped.'; });
+
   document.getElementById('speakButton').addEventListener('click', () => {
     const message = textBox.value.trim();
     if (!message) { status.textContent = 'Enter a message first.'; return; }
