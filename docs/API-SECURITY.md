@@ -87,7 +87,9 @@ credentials are reused or malformed:
 - `AEGIS_ALLOWED_HOSTS`: explicit comma-separated host allowlist; do not use
   wildcard hosts.
 
-Authenticated `/v1/self-check` and `/v1/security/posture` remain available for diagnosis during a degraded security posture; other protected operations fail closed.\n\nThe new checks are application-layer safeguards, not a hardware root of trust.
+Authenticated `/v1/self-check` and `/v1/security/posture` remain available for diagnosis during a degraded security posture; other protected operations fail closed.
+
+The new checks are application-layer safeguards, not a hardware root of trust.
 They do not protect a compromised hosting account, host administrator, runtime,
 deployment pipeline, or secret store. They do not replace upstream WAF/DDoS
 controls, distributed rate limiting, phishing-resistant human authentication,
