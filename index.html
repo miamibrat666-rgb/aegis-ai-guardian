@@ -185,6 +185,13 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
   const textBox = document.getElementById('voiceText');
   const status = document.getElementById('voiceStatus');
   const synth = window.speechSynthesis;
+  // Update the visual greeting even when this browser has no speech engine.
+  window.addEventListener('aegis:authenticated-login', event => {
+    const name = event.detail && typeof event.detail.displayName === 'string' ? event.detail.displayName.slice(0, 40) : '';
+    const greeting = document.getElementById('aegisLoginGreeting');
+    greeting.textContent = name ? 'Welcome back, ' + name + '. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.' : 'Welcome back. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.';
+    if (typeof speakWelcome === 'function' && welcomeVoiceEnabled) speakWelcome();
+  });
   if (!('speechSynthesis' in window)) {
     voiceSelect.innerHTML = '<option>Speech is not supported in this browser</option>';
     document.getElementById('speakButton').disabled = true;
@@ -240,13 +247,6 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     else { synth.cancel(); welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Spoken welcome disabled.'; }
   });
   document.getElementById('stopWelcomeVoice').addEventListener('click', () => { synth.cancel(); welcomeAvatar.classList.remove('speaking'); welcomeVoiceStatus.textContent = 'Speech stopped.'; });
-  // The authenticated host app dispatches this UI-only event after its own login succeeds.
-  // This greeting event does not authenticate a user or grant access to any AEGIS function.
-  window.addEventListener('aegis:authenticated-login', event => {
-    const name = event.detail && typeof event.detail.displayName === 'string' ? event.detail.displayName.slice(0, 40) : '';
-    welcomeGreeting.textContent = name ? 'Welcome back, ' + name + '. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.' : 'Welcome back. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.';
-    if (welcomeVoiceEnabled) speakWelcome();
-  });
 
   document.getElementById('speakButton').addEventListener('click', () => {
     const message = textBox.value.trim();
