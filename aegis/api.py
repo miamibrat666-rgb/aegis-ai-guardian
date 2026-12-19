@@ -162,16 +162,11 @@ class InspectionResponse(BaseModel):
     reason: str
 
 
-def _authorize(authorization: Optional[str]) -> str:
+def _authorize_diagnostics(authorization: Optional[str]) -> str:
+    """Authenticate status-only diagnostics without depending on posture health."""
     expected = os.getenv("AEGIS_API_KEY", "")
-    posture = inspect_security_configuration()
     if len(expected) < 32:
-        raise HTTPException(
-            status_code=503,
-            detail="Inspection is disabled until an administrator configures AEGIS_API_KEY.",
-        )
-    if posture["checks"]["credential_separation"] != "pass":
-        raise HTTPException(status_code=503, detail="Credential separation check failed; protected API access is disabled.")
+        raise HTTPException(status_code=503, detail="Diagnostics are disabled until AEGIS_API_KEY is configured.")
     scheme, separator, supplied = (authorization or "").partition(" ")
     if (
         not separator
@@ -182,6 +177,13 @@ def _authorize(authorization: Optional[str]) -> str:
         raise HTTPException(status_code=401, detail="Valid bearer token required.")
     return hashlib.sha256(expected.encode("utf-8")).hexdigest()
 
+
+def _authorize(authorization: Optional[str]) -> str:
+    """Authenticate protected operations only when all configured layers are sound."""
+    posture = inspect_security_configuration()
+    if posture["overall"] != "ready":
+        raise HTTPException(status_code=503, detail="Security configuration requires administrator attention; protected operation denied.")
+    return _authorize_diagnostics(authorization)
 
 
 def _authorize_monitor_source(
@@ -302,7 +304,7 @@ def security_posture(
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ):
     """Return safe status-only results for AEGIS defensive configuration layers."""
-    rate_key = _authorize(authorization)
+    rate_key = _authorize_diagnostics(authorization)
     _enforce_rate_limit(rate_key)
     return inspect_security_configuration()
 
