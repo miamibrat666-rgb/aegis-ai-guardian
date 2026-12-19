@@ -1,7 +1,7 @@
 """Bounded quantum-inspired threat reasoning for AEGIS.
 
 This is classical deterministic computation: it explores independent defensive
-hypotheses concurrently. It does not use quantum hardware, autonomous agents,
+independent hypotheses from one bounded evidence set. It does not use quantum hardware, autonomous agents,
 or network access, and it never performs a response action.
 """
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _score_family(item: tuple[str, tuple[Signal, ...]]) -> Hypothesis:
 
 
 def analyze(signals: Iterable[Signal]) -> dict:
-    """Score bounded threat hypotheses concurrently; produce advisory only."""
+    """Score bounded threat hypotheses in one pass; produce advisory only."""
     bounded = []
     seen = set()
     for signal in signals:
