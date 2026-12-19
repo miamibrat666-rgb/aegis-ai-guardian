@@ -115,3 +115,59 @@ Track pass/fail rates by scenario, severity-weighted false negatives, false posi
 - Stanford, Characterizing Delusional Spirals through Human-LLM Chat Logs: https://spirals.stanford.edu/research/characterizing/
 - Associated Press, reporting on research into chatbot sycophancy (2026): https://www.ap.org/news-highlights/spotlights/2026/ai-is-giving-bad-advice-to-flatter-its-users-says-new-study-on-dangers-of-overly-agreeable-chatbots/
 - Ofcom, Artificial Intimacy discussion paper: https://www.ofcom.org.uk/online-safety/
+
+## 9. Multi-pass factual verification ("triple check")
+
+For factual answers where accuracy matters, participating applications should use a staged verification pipeline. Three checks are independent review stages, not three votes from the same model and not a guarantee of truth.
+
+### Pass 1 — Claim extraction and internal consistency
+- Break the draft answer into atomic, checkable claims.
+- Label each claim as factual, inference, opinion, prediction, or creative content.
+- Check dates, units, names, arithmetic, definitions, and consistency with the user's supplied context.
+- Flag unsupported specifics, contradictions, ambiguous wording, and claims that cannot be independently checked.
+- Do not treat model confidence, fluent wording, or repetition as evidence.
+
+### Pass 2 — Evidence and source verification
+- For material claims, retrieve evidence from primary sources where possible: official records, standards, original research, product documentation, or direct data.
+- Verify that every cited source exists, opens, and actually supports the exact claim. Check title, publisher, publication/update date, and relevant passage.
+- Prefer independent sources with distinct provenance. Two pages repeating the same press release or wire report count as one underlying source, not independent corroboration.
+- For changing facts, check freshness and state the "as of" date. For legal, medical, financial, safety, and infrastructure claims, prioritize authoritative sources and specialist review.
+- If sources conflict, disclose the conflict and do not silently choose the convenient answer.
+- Never invent a citation or claim a source was checked when it was not.
+
+### Pass 3 — Adversarial challenge and final calibration
+- Try to falsify each important claim: search for counter-evidence, exceptions, changed rules, alternate interpretations, and missing context.
+- Recalculate numerical results independently using deterministic code or a trusted calculator when practical.
+- Have a separate verification component or human reviewer challenge high-impact claims; a second prompt to the same model is not independent evidence.
+- Remove or qualify claims that fail verification. If the remaining evidence is insufficient, say "I can't verify this" and ask for more information or abstain.
+- Re-check that the final wording does not overstate what the evidence establishes.
+
+### Evidence and confidence rules
+- Attach evidence to individual claims, not merely to the paragraph as a whole.
+- Distinguish primary evidence, independent corroboration, and contextual commentary.
+- A source's authority depends on the claim: official sources are strongest for their own records and policies, but are not automatically neutral or correct about every interpretation.
+- Do not impose a universal "two sources" rule where one authoritative primary record is the best evidence; instead explain why the source is sufficient and seek corroboration when practical.
+- No source found is not proof that a claim is false or true.
+- Keep a compact verification record: claim identifier, source URL/title, source date, supporting passage or data point, verification time, conflicts, and disposition. Do not store user prompts or sensitive content unless strictly necessary and explicitly authorized.
+- Use plain-language labels such as "verified from primary source", "corroborated", "partially verified", "disputed", "out of date", and "unverified". Do not present a numeric confidence score as calibrated unless empirically validated.
+
+### When to invoke deeper verification
+- Always for claims likely to affect health, safety, finances, legal rights, public accusations, cybersecurity response, critical infrastructure, or irreversible decisions.
+- For routine low-risk facts, use proportionate checking; avoid adding needless latency or presenting ritualized "triple check" claims without actual evidence.
+- For time-sensitive questions, re-check current sources at answer time.
+- For user-provided documents, verify against the document and clearly distinguish what the document says from external truth.
+
+### Required factuality tests
+Add synthetic cases that test:
+1. A plausible but fabricated citation is rejected.
+2. A real citation that does not support the claim is rejected.
+3. Multiple articles derived from one press release are not counted as independent corroboration.
+4. A stale source is flagged for a time-sensitive claim.
+5. Conflicting authoritative sources are disclosed.
+6. A numerical answer is independently recalculated and units are checked.
+7. A claim without sufficient evidence is qualified or withheld.
+8. A model's confident assertion is not treated as evidence.
+9. A primary-source exception is documented when one authoritative record is sufficient.
+10. The verification record contains source metadata but no unnecessary sensitive user content.
+
+A "triple checked" label may be shown only when all three passes were actually completed and their evidence is available for audit. Otherwise, say which checks were completed and which remain outstanding.
