@@ -257,7 +257,7 @@ def inspect(
 @app.get("/v1/self-check")
 def self_check(authorization: Optional[str] = Header(default=None, alias="Authorization")):
     """Authenticated operational check; returns statuses, never secret values."""
-    rate_key = _authorize(authorization)
+    rate_key = _authorize_diagnostics(authorization)
     _enforce_rate_limit(rate_key)
     result = run_self_check(
         os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
