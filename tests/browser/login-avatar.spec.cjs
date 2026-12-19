@@ -23,15 +23,16 @@ const { chromium } = require('playwright');
     });
 
     await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
-    const avatar = page.locator('#aegisAvatar');
-    const mouth = page.locator('#aegisAvatar .mouth');
+    const welcome = page.locator('.aegis-welcome');
+    const avatar = welcome.locator('#aegisAvatar');
+    const mouth = avatar.locator('.mouth');
     assert.equal(await avatar.isVisible(), true, 'AEGIS face should render');
     const bounds = await avatar.boundingBox();
     assert.ok(bounds && bounds.width > 0 && bounds.height > 0, 'AEGIS face should have visible dimensions');
     assert.equal(await mouth.count(), 1, 'avatar should contain an animated mouth');
 
-    await page.getByRole('button', { name: 'Enable spoken welcome' }).click();
-    assert.equal(await page.locator('#aegisAvatar').getAttribute('class').then(v => v.includes('speaking')), true,
+    await welcome.getByRole('button', { name: 'Enable spoken welcome' }).click();
+    assert.equal((await avatar.getAttribute('class')).includes('speaking'), true,
       'avatar should animate when speech starts');
     assert.equal(await page.evaluate(() => window.__aegisSpeechMock.calls.length), 1,
       'enabling voice should request a spoken welcome');
@@ -39,18 +40,18 @@ const { chromium } = require('playwright');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('aegis:authenticated-login', {
       detail: { displayName: 'Test Operator' }
     })));
-    const greeting = await page.locator('#aegisLoginGreeting').textContent();
+    const greeting = await welcome.locator('#aegisLoginGreeting').textContent();
     assert.match(greeting, /Welcome back, Test Operator/, 'successful-login event should update the greeting');
     const spoken = await page.evaluate(() => window.__aegisSpeechMock.calls.at(-1));
     assert.match(spoken, /Welcome back, Test Operator/, 'login greeting should be sent to speech synthesis');
 
-    await page.getByRole('button', { name: 'Stop voice' }).click();
+    await welcome.getByRole('button', { name: 'Stop voice' }).click();
     assert.equal((await avatar.getAttribute('class')).includes('speaking'), false,
       'stop control should stop the speaking animation');
     assert.ok(await page.evaluate(() => window.__aegisSpeechMock.cancelCount) >= 1,
       'stop control should cancel speech');
 
-    await page.getByRole('button', { name: 'Disable spoken welcome' }).click();
+    await welcome.getByRole('button', { name: 'Disable spoken welcome' }).click();
     const callsBefore = await page.evaluate(() => window.__aegisSpeechMock.calls.length);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('aegis:authenticated-login', {
       detail: { displayName: 'Voice Disabled' }
