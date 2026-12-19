@@ -1,0 +1,36 @@
+name: AEGIS public threat watch
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aegis-public-threat-watch
+  cancel-in-progress: true
+
+jobs:
+  read-only-threat-feed-review:
+    name: Read-only CISA and OSV feed review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch this repository revision
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir aegis-source
+          cd aegis-source
+          git init
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          git fetch --depth=1 origin "${REVISION}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Review trusted public threat feeds
+        working-directory: aegis-source
+        run: python3 scripts/public_threat_watch.py
