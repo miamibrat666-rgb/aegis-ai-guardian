@@ -130,3 +130,29 @@ to an untrusted last-resort controller is not to grant it more authority.
 - Recovery snapshot corruption and control-channel loss.
 - Sleeper cannot issue commands beyond its explicit AEGIS-only containment scope.
 - Two-person restoration approval, auditability, and clean-room recovery drills.
+
+
+## Isolated synthetic backup/restore drill
+
+The CI exercise in `aegis/recovery_drill.py` creates a disposable SQLite database
+containing synthetic sentinel records inside a caller-provided empty temporary
+workspace. It creates a SQLite-consistent backup using the SQLite backup API,
+calculates a SHA-256 checksum, checks the backup with `PRAGMA integrity_check`,
+restores it to a separate recovery directory, verifies the restored database and
+expected records, confirms the source database was unchanged, and proves that a
+modified backup fails checksum validation.
+
+The drill refuses a missing or non-empty workspace and never accepts a live
+database path or overwrites an existing destination. CI runs this drill as a
+test; it does not exercise actual Render storage, cross-account isolation,
+immutable/offline media, encryption/key recovery, disaster-region recovery,
+production credentials, or measured RPO/RTO. A successful synthetic drill is
+evidence that this test procedure works—not proof that production backups are
+available or recoverable.
+
+Before production recovery can be considered, an operator must separately
+verify backup ownership and access separation, encryption and key recovery,
+immutable retention, independent failure domains, signed release provenance,
+restore permissions, and a timed staging restore using non-production data.
+Record the observed recovery point and recovery time, inspect the restored
+service before any traffic cutover, and obtain the required human approvals.
