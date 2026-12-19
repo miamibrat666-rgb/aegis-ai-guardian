@@ -300,13 +300,18 @@ def ingest_monitor_event(
 @app.get("/v1/monitor/alerts")
 def list_monitor_alerts(
     limit: int = 100,
+    source_id: str = Header(
+        alias="X-AEGIS-Source-ID", min_length=2, max_length=64,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    ),
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
+    source_token: Optional[str] = Header(default=None, alias="X-AEGIS-Source-Token"),
 ):
-    """List advisory alerts; this endpoint cannot execute response actions."""
-    rate_key = _authorize(authorization)
+    """List only the authenticated connector's advisory alerts."""
+    rate_key = _authorize_monitor_source(authorization, source_id, source_token)
     _enforce_rate_limit(rate_key)
     try:
-        return _monitor.list_alerts(limit=limit)
+        return _monitor.list_alerts(limit=limit, source_id=source_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
