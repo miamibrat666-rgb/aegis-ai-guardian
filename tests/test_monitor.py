@@ -97,8 +97,15 @@ def test_alert_listing_is_bounded_and_advisory_only():
 
 def test_monitor_api_requires_bearer_token(monkeypatch):
     monkeypatch.delenv("AEGIS_API_KEY", raising=False)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "p" * 40 + '"}')
     client = TestClient(api.app)
-    response = client.get("/v1/monitor/alerts")
+    response = client.get(
+        "/v1/monitor/alerts",
+        headers={
+            "X-AEGIS-Source-ID": "connector-a",
+            "X-AEGIS-Source-Token": "p" * 40,
+        },
+    )
     assert response.status_code == 503
 
 
