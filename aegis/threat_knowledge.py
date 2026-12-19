@@ -52,7 +52,7 @@ class ThreatKnowledgeStore:
     """
 
     def __init__(self, path: str | Path):
-        self.path = str(path)
+        self.path = str(Path(path).expanduser())
         if not self.path or self.path == ":memory:":
             raise KnowledgeLedgerError("a file-backed database path is required for durable evidence")
         Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +182,7 @@ class ThreatKnowledgeStore:
 
     def verify(self) -> dict:
         """Verify sequence continuity and every link; return no sensitive payload."""
-        with self._connect() as db:
+        with self._database() as db:
             rows = db.execute("SELECT * FROM threat_events ORDER BY sequence").fetchall()
         previous_hash = GENESIS_HASH
         expected_sequence = 1
