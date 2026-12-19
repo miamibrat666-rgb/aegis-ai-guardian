@@ -71,9 +71,10 @@ credentials are reused or malformed:
    approver tokens must be distinct from each other, the API key, and connector
    tokens. The former single `AEGIS_REPAIR_APPROVAL_TOKEN` is not accepted.
    Until both new credentials are configured, repair remains disabled. Distinct tokens alone do not prove two distinct human identities; production also needs a real identity provider and an approval audit.
-6. **Browser/device privacy:** API responses prohibit camera, microphone, and
-   geolocation access through Permissions-Policy; cross-origin resource sharing
-   remains unconfigured/denied by default.
+6. **Response isolation:** API responses add Permissions-Policy and
+   Cross-Origin-Resource-Policy headers. These apply to the API origin only;
+   they do not configure the separate static website or the user's device.
+   Cross-origin resource sharing remains unconfigured/denied by default.
 
 ### Configuration
 
@@ -87,7 +88,7 @@ credentials are reused or malformed:
 - `AEGIS_ALLOWED_HOSTS`: explicit comma-separated host allowlist; do not use
   wildcard hosts.
 
-Authenticated `/v1/self-check` and `/v1/security/posture` remain available for diagnosis during a degraded security posture; other protected operations fail closed.
+The public `/healthz` endpoint reports only `ok` or `degraded`, without exposing configuration details. Authenticated `/v1/self-check` and `/v1/security/posture` remain available for diagnosis during a degraded security posture; other protected operations fail closed.
 
 The new checks are application-layer safeguards, not a hardware root of trust.
 They do not protect a compromised hosting account, host administrator, runtime,
