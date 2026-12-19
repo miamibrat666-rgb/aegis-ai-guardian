@@ -65,3 +65,31 @@ def test_missing_evidence_reference_prevents_wake():
     items[0] = LayerFailureAttestation("layer-1", True, True, "")
     result = evaluate_sleeper_wake(items, sound_integrity())
     assert result.state is SleeperState.DORMANT
+
+
+def test_each_layer_must_be_reported_failed():
+    for healthy_index in range(5):
+        items = reports()
+        items[healthy_index] = LayerFailureAttestation(
+            f"layer-{healthy_index + 1}", False, True, f"evidence-{healthy_index + 1}"
+        )
+        result = evaluate_sleeper_wake(items, sound_integrity())
+        assert result.state is SleeperState.ALERT_ONLY
+        assert result.state is not SleeperState.WAKE_RESTRICTED
+
+
+def test_unverified_core_values_block_wake():
+    result = evaluate_sleeper_wake(reports(), SleeperIntegrity(True, False, True, True))
+    assert result.state is SleeperState.BLOCKED
+
+
+def test_unverified_isolated_control_channel_blocks_wake():
+    result = evaluate_sleeper_wake(reports(), SleeperIntegrity(True, True, True, False))
+    assert result.state is SleeperState.BLOCKED
+
+
+def test_missing_or_blank_attestation_identity_blocks_wake():
+    items = reports()
+    items[2] = LayerFailureAttestation(" ", True, True, "evidence-3")
+    result = evaluate_sleeper_wake(items, sound_integrity())
+    assert result.state is SleeperState.DORMANT
