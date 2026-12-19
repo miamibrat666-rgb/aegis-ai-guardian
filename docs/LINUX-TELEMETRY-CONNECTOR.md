@@ -29,7 +29,7 @@ They can also produce false positives. They do not establish compromise.
 
 ### Optional auditd-based web-process and critical-file signals
 
-The collector can also recognize two locally configured auditd keys:
+The collector can also recognize three locally configured auditd keys:
 
 - `aegis_web_exec`: the system owner may scope an audit rule to execve activity
   under the numeric effective UID used by the web-server worker account. The
@@ -38,6 +38,11 @@ The collector can also recognize two locally configured auditd keys:
   `web_server_process_anomaly`. It does not send the executable name, path,
   command line, UID, or raw audit message. This is a heuristic, not proof of a
   web shell or malicious activity.
+- `aegis_identity_change`: the system owner may scope audit rules to identity and
+  privilege files such as `/etc/passwd`, `/etc/group`, `/etc/gshadow`, `/etc/sudoers`,
+  and explicitly approved files under `/etc/sudoers.d`. Matching events are reported
+  as `identity_privilege_change`. The file paths and raw records remain local; legitimate
+  account administration can trigger the signal.
 - `aegis_critical_file_watch`: the system owner may scope audit rules to an
   explicit allowlist of critical configuration files. Matching audit events are
   reported as `unauthorized_config_change`; the file path and raw record remain
