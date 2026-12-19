@@ -174,3 +174,34 @@ def test_reused_api_and_source_credential_fails_closed(monkeypatch):
         headers={"Authorization": "Bearer " + "k" * 40},
     )
     assert response.status_code == 503
+
+
+
+def test_diagnostics_remain_available_to_explain_bad_security_posture(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "m" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", "{invalid")
+    client = TestClient(api.app)
+    headers = {"Authorization": "Bearer " + "m" * 40}
+    protected = client.post("/v1/inspect", json={"text": "hello"}, headers=headers)
+    assert protected.status_code == 503
+    diagnostic = client.get("/v1/security/posture", headers=headers)
+    assert diagnostic.status_code == 200
+    assert diagnostic.json()["checks"]["source_credentials"] == "fail"
+
+
+def test_self_repair_requires_both_approvers(monkeypatch, tmp_path):
+    monkeypatch.setenv("AEGIS_API_KEY", "n" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVER_ONE_TOKEN", "o" * 40)
+    monkeypatch.delenv("AEGIS_REPAIR_APPROVER_TWO_TOKEN", raising=False)
+    monkeypatch.setenv("AEGIS_STATE_DIR", str(tmp_path / "runtime"))
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/self-repair",
+        json={"confirm": True},
+        headers={
+            "Authorization": "Bearer " + "n" * 40,
+            "X-AEGIS-Repair-Approver-One": "o" * 40,
+            "X-AEGIS-Repair-Approver-Two": "p" * 40,
+        },
+    )
+    assert response.status_code == 503
