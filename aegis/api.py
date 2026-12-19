@@ -21,6 +21,7 @@ from .guardian import Guardian
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
 from .monitor import MonitorEvent, monitor as _monitor
+from .security_layers import inspect_security_configuration
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -37,6 +38,9 @@ _SECURITY_HEADERS = [
     (b"referrer-policy", b"no-referrer"),
     (b"cache-control", b"no-store"),
     (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+    (b"cross-origin-resource-policy", b"same-origin"),
+    (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),
 ]
 
 
@@ -158,13 +162,11 @@ class InspectionResponse(BaseModel):
     reason: str
 
 
-def _authorize(authorization: Optional[str]) -> str:
+def _authorize_diagnostics(authorization: Optional[str]) -> str:
+    """Authenticate status-only diagnostics without depending on posture health."""
     expected = os.getenv("AEGIS_API_KEY", "")
     if len(expected) < 32:
-        raise HTTPException(
-            status_code=503,
-            detail="Inspection is disabled until an administrator configures AEGIS_API_KEY.",
-        )
+        raise HTTPException(status_code=503, detail="Diagnostics are disabled until AEGIS_API_KEY is configured.")
     scheme, separator, supplied = (authorization or "").partition(" ")
     if (
         not separator
@@ -176,12 +178,22 @@ def _authorize(authorization: Optional[str]) -> str:
     return hashlib.sha256(expected.encode("utf-8")).hexdigest()
 
 
+def _authorize(authorization: Optional[str]) -> str:
+    """Authenticate protected operations only when all configured layers are sound."""
+    posture = inspect_security_configuration()
+    if posture["overall"] != "ready":
+        raise HTTPException(status_code=503, detail="Security configuration requires administrator attention; protected operation denied.")
+    return _authorize_diagnostics(authorization)
+
 
 def _authorize_monitor_source(
     authorization: Optional[str], source_id: str, source_token: Optional[str]
 ) -> str:
-    """Require both the service credential and a source-bound connector token."""
+    """Require service auth and a unique, source-bound connector credential."""
     _authorize(authorization)
+    posture = inspect_security_configuration()
+    if posture["checks"]["source_credentials"] != "pass":
+        raise HTTPException(status_code=503, detail="Valid source-specific monitoring credentials are not configured.")
     raw = os.getenv("AEGIS_MONITOR_SOURCE_KEYS", "")
     try:
         source_keys = json.loads(raw)
@@ -222,8 +234,13 @@ def _enforce_rate_limit(key: str) -> None:
 
 @app.get("/healthz")
 def healthz():
-    """Non-sensitive health check; does not expose configuration or secrets."""
-    return {"status": "ok", "service": "aegis-ai-guardian", "mode": "prototype"}
+    """Public health signal; reveals only ready/degraded, never configuration details."""
+    posture = inspect_security_configuration()
+    return {
+        "status": "ok" if posture["overall"] == "ready" else "degraded",
+        "service": "aegis-ai-guardian",
+        "mode": "prototype",
+    }
 
 
 @app.post("/v1/inspect", response_model=InspectionResponse)
@@ -245,33 +262,56 @@ def inspect(
 @app.get("/v1/self-check")
 def self_check(authorization: Optional[str] = Header(default=None, alias="Authorization")):
     """Authenticated operational check; returns statuses, never secret values."""
-    rate_key = _authorize(authorization)
+    rate_key = _authorize_diagnostics(authorization)
     _enforce_rate_limit(rate_key)
-    return run_self_check(
+    result = run_self_check(
         os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
         api_key_configured=len(os.getenv("AEGIS_API_KEY", "")) >= 32,
     )
+    result["security_layers"] = inspect_security_configuration()
+    if result["security_layers"]["overall"] != "ready":
+        result["overall"] = "attention_required"
+    return result
 
 
 @app.post("/v1/self-repair")
 def self_repair(
     request: RepairRequest,
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
-    repair_approval: Optional[str] = Header(default=None, alias="X-AEGIS-Repair-Approval"),
+    repair_approver_one: Optional[str] = Header(default=None, alias="X-AEGIS-Repair-Approver-One"),
+    repair_approver_two: Optional[str] = Header(default=None, alias="X-AEGIS-Repair-Approver-Two"),
 ):
     """Human-approved, narrowly scoped repair of AEGIS local state storage only."""
     rate_key = _authorize(authorization)
     _enforce_rate_limit(rate_key)
-    expected = os.getenv("AEGIS_REPAIR_APPROVAL_TOKEN", "")
-    if len(expected) < 32:
-        raise HTTPException(status_code=503, detail="Repair approval is not configured.")
-    if not request.confirm or not repair_approval or not hmac.compare_digest(repair_approval, expected):
-        raise HTTPException(status_code=403, detail="Explicit authorized repair approval required.")
+    posture = inspect_security_configuration()
+    if posture["checks"]["two_person_repair_approval"] != "pass":
+        raise HTTPException(status_code=503, detail="Two distinct repair approvers are not configured.")
+    expected_one = os.getenv("AEGIS_REPAIR_APPROVER_ONE_TOKEN", "")
+    expected_two = os.getenv("AEGIS_REPAIR_APPROVER_TWO_TOKEN", "")
+    if (
+        not request.confirm
+        or not repair_approver_one
+        or not repair_approver_two
+        or not hmac.compare_digest(repair_approver_one, expected_one)
+        or not hmac.compare_digest(repair_approver_two, expected_two)
+    ):
+        raise HTTPException(status_code=403, detail="Two distinct authorized repair approvals are required.")
     try:
         result = repair_state_storage(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
     except (OSError, RuntimeError):
         raise HTTPException(status_code=500, detail="The approved storage repair did not succeed.")
     return result
+
+
+@app.get("/v1/security/posture")
+def security_posture(
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Return safe status-only results for AEGIS defensive configuration layers."""
+    rate_key = _authorize_diagnostics(authorization)
+    _enforce_rate_limit(rate_key)
+    return inspect_security_configuration()
 
 
 # Enforce complete-body size before JSON parsing and add security headers to all
