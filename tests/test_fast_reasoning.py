@@ -1,5 +1,3 @@
-import pytest
-
 from aegis.fast_reasoning import Signal, analyze
 
 
