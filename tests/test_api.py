@@ -13,7 +13,8 @@ def reset_rate_limiter():
         api._rate_events.clear()
 
 
-def test_health_endpoint():
+def test_health_endpoint(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "z" * 40)
     client = TestClient(api.app)
     response = client.get("/healthz")
     assert response.status_code == 200
@@ -23,6 +24,15 @@ def test_health_endpoint():
     assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["strict-transport-security"].startswith("max-age=31536000")
+
+
+def test_health_endpoint_reports_degraded_security_posture(monkeypatch):
+    monkeypatch.delenv("AEGIS_API_KEY", raising=False)
+    client = TestClient(api.app)
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json()["status"] == "degraded"
+    assert "checks" not in response.json()
 
 
 def test_rejects_untrusted_host():
