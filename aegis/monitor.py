@@ -27,11 +27,20 @@ class Sector(str, Enum):
 
 class EventType(str, Enum):
     AUTH_FAILURE = "auth_failure"
+    IDENTITY_PRIVILEGE_CHANGE = "identity_privilege_change"
     MALWARE_DETECTED = "malware_detected"
     UNAUTHORIZED_CONFIG_CHANGE = "unauthorized_config_change"
     UNEXPECTED_SERVICE_ACCOUNT_USE = "unexpected_service_account_use"
     TELEMETRY_GAP = "telemetry_gap"
     SAFETY_SYSTEM_ALARM = "safety_system_alarm"
+    WEB_SHELL_DETECTED = "web_shell_detected"
+    CREDENTIAL_MATERIAL_EXPOSURE = "credential_material_exposure"
+    SUSPICIOUS_OUTBOUND_TRAFFIC = "suspicious_outbound_traffic"
+    SECURITY_CONTROL_DISABLED = "security_control_disabled"
+    HIGH_VOLUME_AUTOMATED_ACTIVITY = "high_volume_automated_activity"
+    WEB_SERVER_PROCESS_ANOMALY = "web_server_process_anomaly"
+    UNPATCHED_CRITICAL_ASSET = "unpatched_critical_asset"
+    LATERAL_MOVEMENT_INDICATOR = "lateral_movement_indicator"
 
 
 class MonitorEvent(BaseModel):
@@ -133,6 +142,10 @@ class ReadOnlyMonitor:
 
     def _classify(self, event, now):
         rules = {
+            EventType.IDENTITY_PRIVILEGE_CHANGE: (
+                "HIGH", 0.90, "identity_privilege_change",
+                "A new account or security-group membership change was reported; verify that the change was authorized.",
+            ),
             EventType.MALWARE_DETECTED: (
                 "HIGH", 0.90, "malware_detection",
                 "An authorized telemetry source reported a malware detection.",
@@ -152,6 +165,38 @@ class ReadOnlyMonitor:
             EventType.SAFETY_SYSTEM_ALARM: (
                 "CRITICAL", 0.99, "safety_system_alarm",
                 "A safety-system alarm was reported; follow the facility's established emergency procedures.",
+            ),
+            EventType.WEB_SHELL_DETECTED: (
+                "CRITICAL", 0.98, "web_shell_detection",
+                "An authorized security source reported a possible web shell; preserve evidence and follow the approved incident-response plan.",
+            ),
+            EventType.CREDENTIAL_MATERIAL_EXPOSURE: (
+                "CRITICAL", 0.98, "credential_material_exposure",
+                "Possible credential or application key exposure was reported; initiate the approved credential-protection and incident-review process.",
+            ),
+            EventType.SUSPICIOUS_OUTBOUND_TRAFFIC: (
+                "HIGH", 0.88, "suspicious_outbound_traffic",
+                "An authorized source reported unusual outbound traffic; review destination, volume, and approved business context.",
+            ),
+            EventType.SECURITY_CONTROL_DISABLED: (
+                "HIGH", 0.92, "security_control_disabled",
+                "A security control was reported disabled or tampered with; verify the change and follow the approved response plan.",
+            ),
+            EventType.HIGH_VOLUME_AUTOMATED_ACTIVITY: (
+                "HIGH", 0.85, "high_volume_automated_activity",
+                "A burst of automated activity was reported; correlate authentication, application, and endpoint telemetry.",
+            ),
+            EventType.WEB_SERVER_PROCESS_ANOMALY: (
+                "CRITICAL", 0.95, "web_server_process_anomaly",
+                "Unusual web-server worker or child-process behavior was reported; preserve evidence and investigate using approved endpoint telemetry.",
+            ),
+            EventType.UNPATCHED_CRITICAL_ASSET: (
+                "CRITICAL", 0.95, "unpatched_critical_asset",
+                "An authorized inventory source reports a critical exploited vulnerability on an asset; verify exposure and prioritize the vendor security update.",
+            ),
+            EventType.LATERAL_MOVEMENT_INDICATOR: (
+                "HIGH", 0.90, "lateral_movement_indicator",
+                "Possible lateral movement was reported; correlate identity, endpoint, and network telemetry under the incident-response plan.",
             ),
         }
         rule = rules.get(event.event_type)
