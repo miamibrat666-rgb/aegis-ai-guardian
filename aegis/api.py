@@ -276,7 +276,7 @@ def reasoning_analyze(
     request: ReasoningRequest,
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ):
-    """Score bounded defensive hypotheses in parallel; never performs response actions."""
+    """Score bounded defensive hypotheses in one pass; never performs response actions."""
     rate_key = _authorize(authorization)
     _enforce_rate_limit(rate_key)
     signals = [
