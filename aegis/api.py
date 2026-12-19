@@ -10,7 +10,7 @@ import os
 import threading
 import time
 from collections import deque
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
@@ -21,6 +21,7 @@ from .guardian import Guardian
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
 from .monitor import MonitorEvent, monitor as _monitor
+from .fast_reasoning import Signal as ReasoningSignal, analyze as analyze_threat_signals
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -152,6 +153,33 @@ class InspectionRequest(BaseModel):
     text: str = Field(min_length=1, max_length=100_000)
 
 
+
+class ReasoningSignalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=128)
+    event_type: Literal[
+        "auth_failure",
+        "identity_privilege_change",
+        "credential_material_exposure",
+        "malware_detected",
+        "web_shell_detected",
+        "web_server_process_anomaly",
+        "unauthorized_config_change",
+        "security_control_disabled",
+        "suspicious_outbound_traffic",
+        "lateral_movement_indicator",
+        "unpatched_critical_asset",
+    ]
+    severity: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] = "MEDIUM"
+    confidence: float = Field(ge=0.0, le=1.0, default=0.5)
+    asset_criticality: float = Field(ge=0.0, le=1.0, default=0.5)
+
+
+class ReasoningRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    signals: list[ReasoningSignalRequest] = Field(min_length=1, max_length=64)
+
+
 class InspectionResponse(BaseModel):
     decision: str
     rule_id: str
@@ -240,6 +268,28 @@ def inspect(
         rule_id=result.rule_id,
         reason=result.reason,
     )
+
+
+
+@app.post("/v1/reasoning/analyze")
+def reasoning_analyze(
+    request: ReasoningRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Score bounded defensive hypotheses in one pass; never performs response actions."""
+    rate_key = _authorize(authorization)
+    _enforce_rate_limit(rate_key)
+    signals = [
+        ReasoningSignal(
+            event_id=item.event_id,
+            event_type=item.event_type,
+            severity=item.severity,
+            confidence=item.confidence,
+            asset_criticality=item.asset_criticality,
+        )
+        for item in request.signals
+    ]
+    return analyze_threat_signals(signals)
 
 
 @app.get("/v1/self-check")

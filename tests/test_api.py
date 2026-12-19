@@ -142,3 +142,60 @@ def test_critical_pattern_does_not_permanently_isolate_shared_api(monkeypatch, t
     assert response.status_code == 200
     assert response.json()["decision"] == "BLOCK"
     assert not guardian.state_file.exists()
+
+
+
+def test_reasoning_endpoint_returns_parallel_advisory_only(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "r" * 40)
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/reasoning/analyze",
+        json={"signals": [
+            {
+                "event_id": "event-1",
+                "event_type": "identity_privilege_change",
+                "severity": "HIGH",
+                "confidence": 0.9,
+                "asset_criticality": 1.0,
+            },
+            {
+                "event_id": "event-2",
+                "event_type": "unauthorized_config_change",
+                "severity": "CRITICAL",
+                "confidence": 0.9,
+                "asset_criticality": 1.0,
+            },
+        ]},
+        headers={"Authorization": "Bearer " + "r" * 40},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["quantum_hardware_used"] is False
+    assert body["priority"] in {"urgent_review", "high_review"}
+    assert body["requires_human_review"] is True
+    assert body["automatic_action"] is False
+
+
+def test_reasoning_endpoint_requires_authentication(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "s" * 40)
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/reasoning/analyze",
+        json={"signals": [{"event_id": "event-1", "event_type": "auth_failure"}]},
+    )
+    assert response.status_code == 401
+
+
+def test_reasoning_endpoint_rejects_more_than_64_signals(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "t" * 40)
+    client = TestClient(api.app)
+    signals = [
+        {"event_id": f"event-{i}", "event_type": "auth_failure"}
+        for i in range(65)
+    ]
+    response = client.post(
+        "/v1/reasoning/analyze",
+        json={"signals": signals},
+        headers={"Authorization": "Bearer " + "t" * 40},
+    )
+    assert response.status_code == 422
