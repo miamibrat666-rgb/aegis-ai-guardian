@@ -57,6 +57,12 @@ function Send-AegisEvent {
 Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = 4625; StartTime = $Since } -MaxEvents $MaxPerRun -ErrorAction SilentlyContinue | ForEach-Object {
     Send-AegisEvent -Record $_ -EventType "auth_failure"
 }
+# Account creation and security-group membership changes. These may be legitimate;
+# AEGIS reports a review signal only and never transmits account/group names.
+Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = @(4720, 4728, 4732, 4756); StartTime = $Since } -MaxEvents 200 -ErrorAction SilentlyContinue | ForEach-Object {
+    Send-AegisEvent -Record $_ -EventType "identity_privilege_change"
+}
+
 Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = 1102; StartTime = $Since } -MaxEvents 20 -ErrorAction SilentlyContinue | ForEach-Object {
     Send-AegisEvent -Record $_ -EventType "security_control_disabled"
 }
