@@ -29,6 +29,18 @@ The Python canonical representation sorts keys, uses compact separators, emits U
 - Use TLS in transit. If payload confidentiality beyond transport TLS is required, use a maintained authenticated-encryption implementation; never invent a cipher.
 - The protocol cannot protect a compromised endpoint, stolen key, malicious authorized operator, or compromised build/deployment pipeline. It cannot make AEGIS unbreakable or impossible to reverse engineer.
 
+
+## Experimental durable replay ledger
+
+The feature branch also contains `aegis/replay_store.py`, an isolated SQLite replay ledger:
+- Uses a database uniqueness constraint on `(key_id, nonce)` and `BEGIN IMMEDIATE` to serialize duplicate consumption.
+- Rejects in-memory SQLite paths and requires retention longer than the protocol's maximum accepted clock skew.
+- Includes restart-persistence and concurrent-duplicate tests.
+- Must be called **only after** message signature, timestamp, sender identity, and authorization checks succeed. A successful `verify_message` call alone does not consume the nonce.
+- Storage errors raise an error; callers must fail closed and must not process the message.
+
+This implementation is appropriate only for a single service instance with a verified persistent local disk. It is not a shared multi-instance database, and SQLite on an ephemeral container filesystem is not durable. For multiple instances, use a transactional shared database with a unique constraint and atomic insert, then run equivalent restart, failover, and concurrency tests. The ledger is not wired into production routes and does not make the current deployment replay-safe.
+
 ## Key management requirements before production use
 
 - Generate independent random keys per service, tenant, or node.
