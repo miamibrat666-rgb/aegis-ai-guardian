@@ -41,14 +41,18 @@ jobs:
       - name: Archive report and tamper-evident evidence index
         working-directory: aegis-source
         env:
-          GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
+          # GITHUB_STEP_SUMMARY is supplied by the Actions runner. Do not
+          # replace it with a nonexistent github context property.
+          python3 scripts/archive_threat_watch.py
+          # The archive script belongs to this PR's revision. Only after it
+          # has generated the report and ledger do we switch to main so the
+          # commit contains just the generated archive data.
           git fetch origin main
           git checkout -B main origin/main
-          python3 scripts/archive_threat_watch.py
 
       - name: Commit durable archive
         working-directory: aegis-source
