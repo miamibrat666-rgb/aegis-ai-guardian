@@ -6,15 +6,16 @@ on:
     - cron: "17 */6 * * *"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: aegis-public-threat-watch
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   read-only-threat-feed-review:
-    name: Read-only CISA and OSV feed review
+    if: github.ref == 'refs/heads/main'
+    name: Read-only CISA and OSV feed review with durable archive
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -32,5 +33,41 @@ jobs:
           git checkout --detach FETCH_HEAD
 
       - name: Review trusted public threat feeds
+        id: feed-watch
+        continue-on-error: true
         working-directory: aegis-source
         run: python3 scripts/public_threat_watch.py
+
+      - name: Archive report and tamper-evident evidence index
+        working-directory: aegis-source
+        env:
+          GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 scripts/archive_threat_watch.py
+
+      - name: Commit durable archive
+        working-directory: aegis-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/threat-watch-reports data/threat-watch-ledger.jsonl
+          if git diff --cached --quiet; then
+            echo "No new threat-watch evidence to archive."
+            exit 0
+          fi
+          git commit -m "security: archive public threat-watch evidence"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:main
+
+      - name: Preserve source-failure status
+        if: steps.feed-watch.outcome == 'failure'
+        run: |
+          echo "One or more threat-intelligence sources failed. The report was archived, but this run is not healthy."
+          exit 1
