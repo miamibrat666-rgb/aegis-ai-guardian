@@ -27,6 +27,7 @@ class Sector(str, Enum):
 
 class EventType(str, Enum):
     AUTH_FAILURE = "auth_failure"
+    IDENTITY_PRIVILEGE_CHANGE = "identity_privilege_change"
     MALWARE_DETECTED = "malware_detected"
     UNAUTHORIZED_CONFIG_CHANGE = "unauthorized_config_change"
     UNEXPECTED_SERVICE_ACCOUNT_USE = "unexpected_service_account_use"
@@ -141,6 +142,10 @@ class ReadOnlyMonitor:
 
     def _classify(self, event, now):
         rules = {
+            EventType.IDENTITY_PRIVILEGE_CHANGE: (
+                "HIGH", 0.90, "identity_privilege_change",
+                "A new account or security-group membership change was reported; verify that the change was authorized.",
+            ),
             EventType.MALWARE_DETECTED: (
                 "HIGH", 0.90, "malware_detection",
                 "An authorized telemetry source reported a malware detection.",
