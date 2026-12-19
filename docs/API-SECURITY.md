@@ -70,7 +70,7 @@ credentials are reused or malformed:
    `X-AEGIS-Repair-Approver-One` and `X-AEGIS-Repair-Approver-Two`. The
    approver tokens must be distinct from each other, the API key, and connector
    tokens. The former single `AEGIS_REPAIR_APPROVAL_TOKEN` is not accepted.
-   Until both new credentials are configured, repair remains disabled.
+   Until both new credentials are configured, repair remains disabled. Distinct tokens alone do not prove two distinct human identities; production also needs a real identity provider and an approval audit.
 6. **Browser/device privacy:** API responses prohibit camera, microphone, and
    geolocation access through Permissions-Policy; cross-origin resource sharing
    remains unconfigured/denied by default.
