@@ -234,8 +234,13 @@ def _enforce_rate_limit(key: str) -> None:
 
 @app.get("/healthz")
 def healthz():
-    """Non-sensitive health check; does not expose configuration or secrets."""
-    return {"status": "ok", "service": "aegis-ai-guardian", "mode": "prototype"}
+    """Public health signal; reveals only ready/degraded, never configuration details."""
+    posture = inspect_security_configuration()
+    return {
+        "status": "ok" if posture["overall"] == "ready" else "degraded",
+        "service": "aegis-ai-guardian",
+        "mode": "prototype",
+    }
 
 
 @app.post("/v1/inspect", response_model=InspectionResponse)
