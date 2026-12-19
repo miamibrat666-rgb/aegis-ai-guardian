@@ -9,7 +9,7 @@ def test_parallel_reasoning_prioritizes_high_confidence_critical_asset():
         Signal("evt-2", "unauthorized_config_change", "CRITICAL", 0.90, 1.0),
         Signal("evt-3", "auth_failure", "MEDIUM", 0.70, 0.8),
     ])
-    assert result["engine"] == "classical_parallel_hypothesis_scoring"
+    assert result["engine"] == "classical_multi_hypothesis_fast_path"
     assert result["quantum_hardware_used"] is False
     assert result["priority"] in {"urgent_review", "high_review"}
     assert result["requires_human_review"] is True
