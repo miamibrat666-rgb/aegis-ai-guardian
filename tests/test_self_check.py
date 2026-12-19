@@ -37,18 +37,29 @@ def test_api_self_check_requires_auth(monkeypatch):
     assert "api_key_configured" in str(response.json())
 
 
-def test_api_self_repair_requires_separate_approval(monkeypatch, tmp_path):
+def test_api_self_repair_requires_two_distinct_approvers(monkeypatch, tmp_path):
     monkeypatch.setenv("AEGIS_API_KEY", "a" * 40)
-    monkeypatch.setenv("AEGIS_REPAIR_APPROVAL_TOKEN", "b" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVER_ONE_TOKEN", "b" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVER_TWO_TOKEN", "c" * 40)
     monkeypatch.setenv("AEGIS_STATE_DIR", str(tmp_path / "runtime"))
     client = TestClient(api.app)
     headers = {"Authorization": "Bearer " + "a" * 40}
     denied = client.post("/v1/self-repair", json={"confirm": True}, headers=headers)
     assert denied.status_code == 403
+    one_approver = client.post(
+        "/v1/self-repair",
+        json={"confirm": True},
+        headers={**headers, "X-AEGIS-Repair-Approver-One": "b" * 40},
+    )
+    assert one_approver.status_code == 403
     approved = client.post(
         "/v1/self-repair",
         json={"confirm": True},
-        headers={**headers, "X-AEGIS-Repair-Approval": "b" * 40},
+        headers={
+            **headers,
+            "X-AEGIS-Repair-Approver-One": "b" * 40,
+            "X-AEGIS-Repair-Approver-Two": "c" * 40,
+        },
     )
     assert approved.status_code == 200
     assert approved.json()["status"] == "repaired"
