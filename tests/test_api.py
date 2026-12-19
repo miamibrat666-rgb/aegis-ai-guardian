@@ -20,6 +20,9 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["strict-transport-security"].startswith("max-age=31536000")
 
 
 def test_rejects_untrusted_host():
@@ -115,14 +118,16 @@ def test_inspection_rejects_unexpected_json_fields(monkeypatch):
 
 def test_repair_rejects_unexpected_json_fields(monkeypatch):
     monkeypatch.setenv("AEGIS_API_KEY", "g" * 40)
-    monkeypatch.setenv("AEGIS_REPAIR_APPROVAL_TOKEN", "h" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVER_ONE_TOKEN", "h" * 40)
+    monkeypatch.setenv("AEGIS_REPAIR_APPROVER_TWO_TOKEN", "i" * 40)
     client = TestClient(api.app)
     response = client.post(
         "/v1/self-repair",
         json={"confirm": True, "change_policy": True},
         headers={
             "Authorization": "Bearer " + "g" * 40,
-            "X-AEGIS-Repair-Approval": "h" * 40,
+            "X-AEGIS-Repair-Approver-One": "h" * 40,
+            "X-AEGIS-Repair-Approver-Two": "i" * 40,
         },
     )
     assert response.status_code == 422
@@ -142,3 +147,30 @@ def test_critical_pattern_does_not_permanently_isolate_shared_api(monkeypatch, t
     assert response.status_code == 200
     assert response.json()["decision"] == "BLOCK"
     assert not guardian.state_file.exists()
+
+
+
+def test_security_posture_requires_auth_and_returns_no_secret_values(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "j" * 40)
+    client = TestClient(api.app)
+    assert client.get("/v1/security/posture").status_code == 401
+    response = client.get(
+        "/v1/security/posture",
+        headers={"Authorization": "Bearer " + "j" * 40},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["checks"]["api_key_configured"] == "pass"
+    assert "j" * 20 not in str(body)
+
+
+def test_reused_api_and_source_credential_fails_closed(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "k" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"linux-agent":"' + "k" * 40 + '"}')
+    client = TestClient(api.app)
+    response = client.post(
+        "/v1/inspect",
+        json={"text": "hello"},
+        headers={"Authorization": "Bearer " + "k" * 40},
+    )
+    assert response.status_code == 503
