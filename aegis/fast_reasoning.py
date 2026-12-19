@@ -57,7 +57,7 @@ def _score_family(item: tuple[str, tuple[Signal, ...]]) -> Hypothesis:
         family=family,
         score=round(score, 4),
         supporting_events=len(signals),
-        event_ids=tuple(s.event_id for s in signals[:MAX_SIGNALS]),
+        event_ids=tuple(sorted(s.event_id for s in signals[:MAX_SIGNALS])),
     )
 
 
