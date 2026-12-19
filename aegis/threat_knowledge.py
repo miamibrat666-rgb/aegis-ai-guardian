@@ -6,7 +6,9 @@ It is an opt-in local building block; it is not wired to the hosted API.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from contextlib import contextmanager
 import hashlib
+import hmac
 import json
 from pathlib import Path
 import re
@@ -51,9 +53,10 @@ class ThreatKnowledgeStore:
 
     def __init__(self, path: str | Path):
         self.path = str(path)
-        if self.path != ":memory:":
-            Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        if not self.path or self.path == ":memory:":
+            raise KnowledgeLedgerError("a file-backed database path is required for durable evidence")
+        Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        with self._database() as db:
             db.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS threat_events (
@@ -89,6 +92,15 @@ class ThreatKnowledgeStore:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=5000")
         return db
+
+    @contextmanager
+    def _database(self):
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def append(
         self,
@@ -141,7 +153,7 @@ class ThreatKnowledgeStore:
             "observed_at": datetime.now(timezone.utc).isoformat(),
             "core_values_version": CORE_VALUES_VERSION,
         }
-        with self._connect() as db:
+        with self._database() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
                 "SELECT entry_hash FROM threat_events ORDER BY sequence DESC LIMIT 1"
@@ -192,5 +204,4 @@ class ThreatKnowledgeStore:
 
 def hmac_safe_equal(left: str, right: str) -> bool:
     """Constant-time comparison for fixed-length hexadecimal chain values."""
-    import hmac
     return hmac.compare_digest(left, right)
