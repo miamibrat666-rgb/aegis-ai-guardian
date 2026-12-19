@@ -207,6 +207,14 @@ def test_current_government_threat_patterns_create_advisory_only_alerts(event_ty
     assert alert["automatic_action"] is False
 
 
+def test_identity_privilege_change_creates_human_review_advisory():
+    alert = ReadOnlyMonitor().ingest(_event("identity-change-001", "identity_privilege_change"))["alert"]
+    assert alert["severity"] == "HIGH"
+    assert alert["category"] == "identity_privilege_change"
+    assert alert["requires_human_review"] is True
+    assert alert["automatic_action"] is False
+
+
 def test_new_threat_event_types_reject_unrecognized_values():
     with pytest.raises(ValueError):
         _event("unknown-threat-001", "remote_command_execution")
