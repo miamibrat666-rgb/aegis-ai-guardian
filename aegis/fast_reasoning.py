@@ -1,8 +1,8 @@
 """Bounded quantum-inspired threat reasoning for AEGIS.
 
 This is classical deterministic computation: it explores independent defensive
-independent hypotheses from one bounded evidence set. It does not use quantum hardware, autonomous agents,
-or network access, and it never performs a response action.
+hypotheses from one bounded evidence set. It does not use quantum hardware,
+autonomous agents, or network access, and it never performs a response action.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ FAMILY_RULES = {
     "network": {"suspicious_outbound_traffic", "lateral_movement_indicator"},
     "exposure": {"unpatched_critical_asset"},
 }
+KNOWN_EVENT_TYPES = frozenset().union(*FAMILY_RULES.values())
 
 
 @dataclass(frozen=True)
@@ -68,9 +69,11 @@ def analyze(signals: Iterable[Signal]) -> dict:
             break
         if not isinstance(signal, Signal):
             continue
-        if not signal.event_id or signal.event_id in seen:
+        if not isinstance(signal.event_id, str) or not signal.event_id or signal.event_id in seen:
             continue
-        if signal.severity.upper() not in SEVERITY_WEIGHT:
+        if signal.event_type not in KNOWN_EVENT_TYPES:
+            continue
+        if not isinstance(signal.severity, str) or signal.severity.upper() not in SEVERITY_WEIGHT:
             continue
         if not (0.0 <= signal.confidence <= 1.0 and 0.0 <= signal.asset_criticality <= 1.0):
             continue
