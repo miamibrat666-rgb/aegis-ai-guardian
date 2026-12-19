@@ -190,7 +190,6 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     const name = event.detail && typeof event.detail.displayName === 'string' ? event.detail.displayName.slice(0, 40) : '';
     const greeting = document.getElementById('aegisLoginGreeting');
     greeting.textContent = name ? 'Welcome back, ' + name + '. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.' : 'Welcome back. I am AEGIS. I am here to help protect life, prevent harm, and act responsibly.';
-    if (typeof speakWelcome === 'function' && welcomeVoiceEnabled) speakWelcome();
   });
   if (!('speechSynthesis' in window)) {
     voiceSelect.innerHTML = '<option>Speech is not supported in this browser</option>';
@@ -239,6 +238,7 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     synth.speak(utterance);
   }
   welcomeButton.textContent = welcomeVoiceEnabled ? 'Voice welcome enabled' : 'Enable spoken welcome';
+  window.addEventListener('aegis:authenticated-login', () => { if (welcomeVoiceEnabled) speakWelcome(); });
   welcomeButton.addEventListener('click', () => {
     welcomeVoiceEnabled = !welcomeVoiceEnabled;
     try { localStorage.setItem(welcomeVoiceKey, String(welcomeVoiceEnabled)); } catch (_) {}
