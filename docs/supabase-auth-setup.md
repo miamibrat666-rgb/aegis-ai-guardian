@@ -24,6 +24,6 @@ Do not configure or expose a Supabase secret key for this login flow. Do not put
 - Passwords are submitted over HTTPS directly from the AEGIS page to its backend, then forwarded to Supabase Auth. AEGIS does not store or log passwords.
 - Session tokens are placed in Secure, HttpOnly cookies and are not returned to browser JavaScript.
 - The backend checks the session with Supabase Auth and refreshes expired access tokens using the refresh token.
-- Password reset links must use the allow-listed redirect above.
+- Password reset links must use the allow-listed redirect above. The recovery page reads the short-lived recovery token from the URL fragment, removes it from the address bar, validates it with Supabase Auth, and submits the new password over HTTPS; the token is never stored in browser storage.
 - Authentication is not the same as authorization. This change signs users in, but it does not yet create a protected AEGIS dashboard or user-specific permissions for every existing API endpoint. Do not treat a successful sign-in as proof that all AEGIS services are protected.
 - Configure and test this in a preview/staging deployment before enabling it for production users. Keep the existing service API-key controls until a separately reviewed authorization migration is complete.
