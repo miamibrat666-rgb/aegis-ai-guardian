@@ -177,13 +177,13 @@ def test_project_home_redirects_to_login():
     assert response.headers["location"] == "/login"
 
 
-def test_login_page_is_a_non_authenticating_preview():
+def test_login_page_serves_supabase_auth_form():
     client = TestClient(api.app)
     response = client.get("/login")
     assert response.status_code == 200
     assert "AEGIS AI Guardian" in response.text
     assert "data:image/webp;base64," in response.text
-    assert "not connected to an authentication service" in response.text
+    assert "Supabase authentication connection" in response.text
     assert "form-action 'self'" in response.headers["content-security-policy"]
     assert "connect-src 'self'" in response.headers["content-security-policy"]
     assert 'id="auth-form"' in response.text
