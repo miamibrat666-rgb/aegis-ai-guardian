@@ -263,3 +263,14 @@ def test_auth_login_rejects_invalid_email():
         json={"email": "not-an-email", "password": "a-very-long-test-password"},
     )
     assert response.status_code == 422
+
+
+def test_signup_requires_strong_new_password(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    client = TestClient(api.app)
+    response = client.post(
+        "/auth/signup",
+        json={"email": "person@example.com", "password": "only-six"},
+    )
+    assert response.status_code == 422
