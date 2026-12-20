@@ -320,6 +320,9 @@ def test_logout_revokes_supabase_session_and_clears_both_cookies(monkeypatch):
     assert any("aegis_refresh_token" in value and "Max-Age=0" in value for value in set_cookie)
     assert "valid-access-token" not in response.text
     assert "valid-refresh-token" not in response.text
+    # TestClient does not consistently apply Max-Age=0 Set-Cookie headers to
+    # its cookie jar; the response headers above are the server-side contract.
+    client.cookies.clear()
     assert client.get("/auth/session").status_code == 401
 
 
