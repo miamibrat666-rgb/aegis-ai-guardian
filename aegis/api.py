@@ -17,6 +17,7 @@ from typing import Optional
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pathlib import Path
+from urllib.parse import quote
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -164,7 +165,7 @@ class InspectionResponse(BaseModel):
 class AuthCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=6, max_length=256)
 
 
 class RecoveryRequest(BaseModel):
@@ -340,6 +341,8 @@ def auth_signup(credentials: AuthCredentials):
     """Create a Supabase Auth account without exposing session tokens to JavaScript."""
     if not _valid_email(credentials.email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    if len(credentials.password) < 12:
+        raise HTTPException(status_code=422, detail="Choose a password with at least 12 characters.")
     result = _supabase_auth_request(
         "POST", "/auth/v1/signup",
         {"email": credentials.email, "password": credentials.password},
@@ -358,8 +361,8 @@ def auth_recovery(request: Request, recovery: RecoveryRequest):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     redirect_to = str(request.url_for("login_page"))
     _supabase_auth_request(
-        "POST", "/auth/v1/recover",
-        {"email": recovery.email, "redirect_to": redirect_to},
+        "POST", "/auth/v1/recover?redirect_to=" + quote(redirect_to, safe=""),
+        {"email": recovery.email},
     )
     return {"status": "recovery_email_requested"}
 
