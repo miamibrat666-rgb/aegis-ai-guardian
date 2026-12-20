@@ -173,6 +173,12 @@ class RecoveryRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
 
 
+class RecoveryCompletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    access_token: str = Field(min_length=20, max_length=8192)
+    password: str = Field(min_length=12, max_length=256)
+
+
 def _supabase_configured() -> bool:
     return bool(os.getenv("SUPABASE_URL", "").rstrip("/") and os.getenv("SUPABASE_PUBLISHABLE_KEY", ""))
 
@@ -368,6 +374,19 @@ def auth_recovery(request: Request, recovery: RecoveryRequest):
         {"email": recovery.email},
     )
     return {"status": "recovery_email_requested"}
+
+
+@app.post("/auth/recovery/complete")
+def auth_recovery_complete(completion: RecoveryCompletion, request: Request):
+    """Set a new password using the one-time recovery session from Supabase."""
+    _enforce_rate_limit("auth:" + (request.client.host if request.client else "unknown"))
+    _supabase_auth_request("GET", "/auth/v1/user", access_token=completion.access_token)
+    _supabase_auth_request(
+        "PUT", "/auth/v1/user",
+        {"password": completion.password},
+        access_token=completion.access_token,
+    )
+    return {"status": "password_updated"}
 
 
 @app.get("/auth/session")
