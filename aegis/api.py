@@ -309,8 +309,9 @@ def login_page():
         content,
         headers={
             "Content-Security-Policy": (
-                "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
-                "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+                "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; "
+                "img-src data:; style-src 'unsafe-inline'; form-action 'self'; "
+                "base-uri 'none'; frame-ancestors 'none'"
             ),
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
