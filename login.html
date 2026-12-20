@@ -93,6 +93,7 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
   function setMode(next) {
     mode = next;
     submit.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+    signup.textContent = mode === 'signup' ? 'Back to sign in' : 'Create account';
     password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
     password.minLength = mode === 'signup' ? 12 : 6;
     note.textContent = mode === 'signup'
