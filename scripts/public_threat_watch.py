@@ -95,6 +95,7 @@ def direct_pypi_requirements() -> list[str]:
 def main() -> int:
     now = datetime.now(timezone.utc)
     kev_records: list[dict] = []
+    kev_available = False
     lines = [
         "# AEGIS public threat-watch report",
         "",
@@ -111,6 +112,7 @@ def main() -> int:
         if not isinstance(records, list) or len(records) > 20000:
             raise ValueError("CISA KEV schema or record count was invalid")
         kev_records = records
+        kev_available = True
         cutoff = (now - timedelta(days=7)).date()
         recent = []
         for item in records:
@@ -185,7 +187,7 @@ def main() -> int:
     lines += ["| CVE | CISA KEV | Issue and scope | Current triage guidance | Reference |",
               "|---|---|---|---|---|"]
     for cve, details in PRIORITY_WATCHLIST.items():
-        listed = "Listed" if cve in kev_ids else "Not found in this feed snapshot"
+        listed = "Listed" if cve in kev_ids else ("Not found in this feed snapshot" if kev_available else "Unknown (feed unavailable)")
         name = clean(details["name"], 120)
         scope = clean(details["scope"], 180)
         assessment = clean(details["assessment"], 240)
