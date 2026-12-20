@@ -1,0 +1,81 @@
+name: AEGIS ghost gate notifications
+
+on:
+  workflow_run:
+    workflows: ["AEGIS ghost-environment release gate"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Send optional email and SMS status
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send email notice when SMTP secrets are configured
+        env:
+          TO_ADDR: ${{ secrets.AEGIS_NOTIFY_EMAIL_TO }}
+          FROM_ADDR: ${{ secrets.AEGIS_NOTIFY_EMAIL_FROM }}
+          SMTP_HOST: ${{ secrets.AEGIS_SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.AEGIS_SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.AEGIS_SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.AEGIS_SMTP_PASSWORD }}
+          STATUS: ${{ github.event.workflow_run.conclusion }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          python - <<'PY'
+          import os
+          import smtplib
+          from email.message import EmailMessage
+
+          required = ("TO_ADDR", "FROM_ADDR", "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD")
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              print("Email notification skipped: required SMTP settings are not configured.")
+              raise SystemExit(0)
+
+          msg = EmailMessage()
+          msg["Subject"] = f"AEGIS ghost test: {os.environ['STATUS']}"
+          msg["From"] = os.environ["FROM_ADDR"]
+          msg["To"] = os.environ["TO_ADDR"]
+          msg.set_content(
+              "AEGIS ghost-environment workflow completed.\n"
+              f"Result: {os.environ['STATUS']}\n"
+              f"Branch: {os.environ['BRANCH']}\n"
+              f"Run: {os.environ['RUN_URL']}\n\n"
+              "A successful test is not production approval. Human review and staging gates still apply."
+          )
+          port = int(os.environ.get("SMTP_PORT") or "587")
+          with smtplib.SMTP(os.environ["SMTP_HOST"], port, timeout=20) as server:
+              server.starttls()
+              server.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
+              server.send_message(msg)
+          print("Email notification sent.")
+          PY
+
+      - name: Send SMS through Twilio when SMS secrets are configured
+        env:
+          TWILIO_ACCOUNT_SID: ${{ secrets.AEGIS_TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.AEGIS_TWILIO_AUTH_TOKEN }}
+          TWILIO_FROM: ${{ secrets.AEGIS_TWILIO_FROM }}
+          SMS_TO: ${{ secrets.AEGIS_NOTIFY_SMS_TO }}
+          STATUS: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          if [ -z "$TWILIO_ACCOUNT_SID" ] || [ -z "$TWILIO_AUTH_TOKEN" ] || [ -z "$TWILIO_FROM" ] || [ -z "$SMS_TO" ]; then
+            echo "SMS notification skipped: required Twilio settings are not configured."
+            exit 0
+          fi
+
+          MESSAGE="AEGIS ghost test: ${STATUS}. Review: ${RUN_URL}. Passing tests do not authorize production deployment."
+          curl --fail --silent --show-error --max-time 20 \
+            --user "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN" \
+            --data-urlencode "From=$TWILIO_FROM" \
+            --data-urlencode "To=$SMS_TO" \
+            --data-urlencode "Body=$MESSAGE" \
+            "https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID/Messages.json" \
+            --output /dev/null
+          echo "SMS notification submitted to Twilio."
