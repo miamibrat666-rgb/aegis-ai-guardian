@@ -35,14 +35,14 @@ PRIORITY_WATCHLIST = {
     },
     "CVE-2026-145705": {
         "name": "HTTP.sys information disclosure (iis2bleed)",
-        "scope": "Windows systems using affected HTTP.sys components",
-        "assessment": "Potential exposure of sensitive configuration data; patch and review secrets if exposure is plausible. Active exploitation was not confirmed in the cited advisory.",
-        "reference": "https://www.cert.europa.eu/publications/security-advisories/2026-024/",
+        "scope": "Affected Windows versions using HTTP.sys; verify the exact OS build against Microsoft guidance",
+        "assessment": "NCSC-NL confirmed active exploitation on 17 Dec 2026. Patch and restart affected hosts; investigate IIS/HTTP.sys telemetry and possible credential exposure.",
+        "reference": "https://www.ncsc.nl/en/alerts/case-microsoft-net-framework-nemesiis",
     },
     "CVE-2026-139934": {
         "name": "Azure API Management Classic authorization flaw",
-        "scope": "Azure API Management Classic tier instances",
-        "assessment": "CISA-listed exploited authorization issue; verify tier and apply Microsoft's security guidance.",
+        "scope": "Azure API Management Classic Developer, Basic, Standard, and Premium tiers; v2 and Consumption are not affected",
+        "assessment": "Microsoft deployed a platform-side fix on 19 Nov 2026. Check Azure Service Health for impacted instances, rotate APIM and referenced Key Vault secrets, and investigate their downstream use.",
         "reference": "https://www.securityweek.com/cisa-adds-exploited-azure-api-management-vulnerability-to-kev/",
     },
 }
