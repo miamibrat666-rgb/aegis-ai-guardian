@@ -199,7 +199,7 @@ def _supabase_auth_request(method: str, path: str, payload: Optional[dict] = Non
             upstream = client.request(method, base_url + path, headers=headers, json=payload)
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail="The authentication service is temporarily unavailable.")
-    if upstream.status_code in (400, 401, 403):
+    if upstream.status_code in (401, 403) or (upstream.status_code == 400 and "/token?" in path):
         raise HTTPException(status_code=401, detail="Authentication failed. Check your details and try again.")
     if upstream.status_code >= 500 or upstream.status_code == 429:
         raise HTTPException(status_code=502, detail="The authentication service is temporarily unavailable.")
