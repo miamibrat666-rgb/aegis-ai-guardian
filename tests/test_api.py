@@ -142,3 +142,22 @@ def test_critical_pattern_does_not_permanently_isolate_shared_api(monkeypatch, t
     assert response.status_code == 200
     assert response.json()["decision"] == "BLOCK"
     assert not guardian.state_file.exists()
+
+
+
+def test_avatar_profile_route_serves_approved_static_preview():
+    client = TestClient(api.app)
+    response = client.get("/avatar-profile")
+    assert response.status_code == 200
+    assert "AEGIS AI Guardian" in response.text
+    assert "data:image/webp;base64," in response.text
+    assert "does not authenticate users" in response.text
+    assert "img-src data:" in response.headers["content-security-policy"]
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_project_home_redirects_to_avatar_profile():
+    client = TestClient(api.app)
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/avatar-profile"
