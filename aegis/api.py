@@ -226,7 +226,7 @@ def _clear_auth_cookies(response: JSONResponse) -> None:
 
 
 def _valid_email(value: str) -> bool:
-    return bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", value))
+    return bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value))
 
 
 def _authorize(authorization: Optional[str]) -> str:
