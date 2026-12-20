@@ -184,5 +184,82 @@ def test_login_page_is_a_non_authenticating_preview():
     assert "AEGIS AI Guardian" in response.text
     assert "data:image/webp;base64," in response.text
     assert "not connected to an authentication service" in response.text
-    assert "form-action 'none'" in response.headers["content-security-policy"]
+    assert "form-action 'self'" in response.headers["content-security-policy"]
+    assert "connect-src 'self'" in response.headers["content-security-policy"]
+    assert 'id="auth-form"' in response.text
+    assert "credentials: 'same-origin'" in response.text
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_supabase_login_requires_configuration(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_PUBLISHABLE_KEY", raising=False)
+    client = TestClient(api.app, base_url="https://testserver")
+    response = client.post(
+        "/auth/login",
+        json={"email": "person@example.com", "password": "a-very-long-test-password"},
+    )
+    assert response.status_code == 503
+
+
+def test_supabase_login_sets_secure_httponly_cookies(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    monkeypatch.setattr(api, "_supabase_auth_request", lambda *args, **kwargs: {
+        "access_token": "test-access-token",
+        "refresh_token": "test-refresh-token",
+        "expires_in": 3600,
+    })
+    client = TestClient(api.app, base_url="https://testserver")
+    response = client.post(
+        "/auth/login",
+        json={"email": "person@example.com", "password": "a-very-long-test-password"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "signed_in"}
+    assert "test-access-token" not in response.text
+    cookies = response.headers.get_list("set-cookie")
+    assert any("aegis_access_token=" in item and "HttpOnly" in item and "Secure" in item for item in cookies)
+    assert any("aegis_refresh_token=" in item and "HttpOnly" in item and "Secure" in item for item in cookies)
+
+
+def test_supabase_session_requires_cookie():
+    client = TestClient(api.app, base_url="https://testserver")
+    response = client.get("/auth/session")
+    assert response.status_code == 401
+
+
+def test_supabase_session_validates_token_with_auth_service(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    calls = []
+    def fake_auth_request(method, path, payload=None, access_token=None):
+        calls.append((method, path, access_token))
+        return {"id": "user-123", "email": "person@example.com"}
+    monkeypatch.setattr(api, "_supabase_auth_request", fake_auth_request)
+    client = TestClient(api.app, base_url="https://testserver")
+    client.cookies.set("aegis_access_token", "valid-access-token")
+    response = client.get("/auth/session")
+    assert response.status_code == 200
+    assert response.json() == {"signed_in": True, "email": "person@example.com"}
+    assert calls == [("GET", "/auth/v1/user", "valid-access-token")]
+
+
+def test_auth_credentials_reject_short_password(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    client = TestClient(api.app)
+    response = client.post(
+        "/auth/login",
+        json={"email": "person@example.com", "password": "short"},
+    )
+    assert response.status_code == 422
+
+
+def test_auth_login_rejects_invalid_email():
+    client = TestClient(api.app)
+    response = client.post(
+        "/auth/login",
+        json={"email": "not-an-email", "password": "a-very-long-test-password"},
+    )
+    assert response.status_code == 422
