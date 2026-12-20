@@ -38,11 +38,11 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
 <a class="cta" href="https://github.com/miamibrat666-rgb/aegis-ai-guardian">View source on GitHub</a>
 <a class="cta" href="https://github.com/miamibrat666-rgb/aegis-ai-guardian/archive/refs/heads/main.zip">Download source</a>
 <section><h2>AEGIS Guardian Voice</h2>
-<p>Hear AEGIS speak using the speech voices available in this browser or device. The voice is designed to be calm, clear, and reassuring.</p>
+<p>Hear AEGIS speak using the speech voices available in this browser or device. The voice aims for a warm, calm, clear, and reassuring delivery.</p>
 <div class="voice-panel">
 <label for="voiceChoice">Available device voice</label>
 <select id="voiceChoice" aria-describedby="voiceHelp"><option value="">Loading available voices…</option></select>
-<p id="voiceHelp" class="muted">Voice availability and perceived pitch depend on your browser and operating system. A lower pitch is requested where supported; a male voice cannot be guaranteed.</p>
+<p id="voiceHelp" class="muted">Voice availability and sound depend on your browser and operating system. A warm, feminine-sounding voice is preferred when the device offers one; you can choose another voice above.</p>
 <label for="voiceText">Message for AEGIS to speak</label>
 <textarea id="voiceText" maxlength="1200">Hello. I am AEGIS, an artificial intelligence safety guardian. My purpose is to protect human life, prevent harm, and act responsibly. I am here to help, detect risks, and support safer decisions. Protection begins with responsibility.</textarea>
 <div><button id="speakButton" type="button">Speak message</button><button id="stopButton" class="secondary" type="button">Stop voice</button></div>
@@ -192,7 +192,14 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     });
     if (previous && availableVoices[Number(previous)]) voiceSelect.value = previous;
     if (!availableVoices.length) status.textContent = 'Waiting for device speech voices to load…';
-    else status.textContent = 'Ready. Choose a voice and select “Speak message”.';
+    else {
+      if (!previous) {
+        const preferred = /female|samantha|victoria|karen|moira|tessa|ava|allison|susan|zira|aria|jenny|google us english/i;
+        const preferredIndex = availableVoices.findIndex(voice => preferred.test(voice.name));
+        if (preferredIndex >= 0) voiceSelect.value = String(preferredIndex);
+      }
+      status.textContent = 'Ready. Choose a voice and select “Speak message”.';
+    }
   }
   loadVoices();
   if (typeof synth.onvoiceschanged !== 'undefined') synth.onvoiceschanged = loadVoices;
@@ -203,8 +210,8 @@ body[data-alert-level="critical"]::after{content:"";position:fixed;inset:0;z-ind
     const utterance = new SpeechSynthesisUtterance(message);
     const selected = voiceSelect.value;
     if (selected !== '' && availableVoices[Number(selected)]) utterance.voice = availableVoices[Number(selected)];
-    utterance.rate = 0.92;
-    utterance.pitch = 0.78;
+    utterance.rate = 0.90;
+    utterance.pitch = 1.08;
     utterance.onstart = () => { status.textContent = 'AEGIS is speaking.'; };
     utterance.onend = () => { status.textContent = 'Message finished.'; };
     utterance.onerror = event => { status.textContent = 'Speech could not play: ' + event.error; };

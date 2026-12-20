@@ -247,6 +247,31 @@ def avatar_profile():
     )
 
 
+@app.get("/voice-preview", response_class=HTMLResponse, include_in_schema=False)
+def voice_preview():
+    """Serve the optional, local-only browser speech preview."""
+    voice_path = Path(__file__).resolve().parent.parent / "index.html"
+    try:
+        content = voice_path.read_text(encoding="utf-8")
+    except OSError:
+        raise HTTPException(status_code=503, detail="Voice preview is unavailable.")
+    return HTMLResponse(
+        content,
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline'; img-src 'self' data:; "
+                "connect-src 'none'; media-src 'none'; object-src 'none'; "
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.get("/healthz")
 def healthz():
     """Non-sensitive health check; does not expose configuration or secrets."""
