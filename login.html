@@ -47,7 +47,7 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
 <label for="email">Email address</label>
 <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required maxlength="320">
 <label for="password">Password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 12 characters" required minlength="12" maxlength="256">
+<input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 12 characters" required minlength="6" maxlength="256">
 <button id="submit-btn" type="submit">Sign in</button>
 </form>
 <div class="actions">
@@ -94,6 +94,7 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
     mode = next;
     submit.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
     password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    password.minLength = mode === 'signup' ? 12 : 6;
     note.textContent = mode === 'signup'
       ? 'Use a unique password with at least 12 characters.'
       : 'Your password is handled by Supabase Auth; AEGIS does not store it.';
