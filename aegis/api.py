@@ -323,8 +323,9 @@ def login_page():
 
 
 @app.post("/auth/login")
-def auth_login(credentials: AuthCredentials):
+def auth_login(credentials: AuthCredentials, request: Request):
     """Authenticate with Supabase; tokens are stored only in Secure HttpOnly cookies."""
+    _enforce_rate_limit("auth:" + (request.client.host if request.client else "unknown"))
     if not _valid_email(credentials.email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     tokens = _supabase_auth_request(
@@ -337,8 +338,9 @@ def auth_login(credentials: AuthCredentials):
 
 
 @app.post("/auth/signup")
-def auth_signup(credentials: AuthCredentials):
+def auth_signup(credentials: AuthCredentials, request: Request):
     """Create a Supabase Auth account without exposing session tokens to JavaScript."""
+    _enforce_rate_limit("auth:" + (request.client.host if request.client else "unknown"))
     if not _valid_email(credentials.email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     if len(credentials.password) < 12:
@@ -357,6 +359,7 @@ def auth_signup(credentials: AuthCredentials):
 @app.post("/auth/recovery")
 def auth_recovery(request: Request, recovery: RecoveryRequest):
     """Send a password-reset email; Supabase must allow this redirect URL."""
+    _enforce_rate_limit("auth:" + (request.client.host if request.client else "unknown"))
     if not _valid_email(recovery.email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     redirect_to = str(request.url_for("login_page"))
