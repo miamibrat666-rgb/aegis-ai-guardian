@@ -167,17 +167,25 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
     }
   });
   logout.addEventListener('click', async () => {
+    logout.disabled = true;
     try {
       await post('/auth/logout', {});
+      const check = await fetch('/auth/session', {credentials: 'same-origin', cache: 'no-store'});
+      if (check.status !== 401) {
+        throw new Error('AEGIS could not verify that the session was cleared. Please retry.');
+      }
       form.hidden = false;
       signup.hidden = false;
       recovery.hidden = false;
       logout.hidden = true;
       password.value = '';
+      email.value = '';
       setMode('login');
-      message('Signed out', ' Your AEGIS session has been closed.');
+      message('Signed out', ' Your AEGIS session cookies have been cleared.');
     } catch (error) {
-      message('Sign-out issue', ' Reload this page and try again.');
+      message('Sign-out not verified', ' ' + error.message + ' Reload this page and check again.');
+    } finally {
+      logout.disabled = false;
     }
   });
 
