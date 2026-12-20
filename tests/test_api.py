@@ -274,3 +274,22 @@ def test_signup_requires_strong_new_password(monkeypatch):
         json={"email": "person@example.com", "password": "only-six"},
     )
     assert response.status_code == 422
+
+
+def test_supabase_password_recovery_validates_token_before_update(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    calls = []
+    def fake_auth_request(method, path, payload=None, access_token=None):
+        calls.append((method, path, payload, access_token))
+        return {"id": "user-123", "email": "person@example.com"}
+    monkeypatch.setattr(api, "_supabase_auth_request", fake_auth_request)
+    client = TestClient(api.app, base_url="https://testserver")
+    response = client.post(
+        "/auth/recovery/complete",
+        json={"access_token": "recovery-access-token-1234567890", "password": "a-new-strong-password"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "password_updated"}
+    assert calls[0] == ("GET", "/auth/v1/user", None, "recovery-access-token-1234567890")
+    assert calls[1] == ("PUT", "/auth/v1/user", {"password": "a-new-strong-password"}, "recovery-access-token-1234567890")
