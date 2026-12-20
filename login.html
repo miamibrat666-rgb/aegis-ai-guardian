@@ -71,9 +71,10 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
   const recovery = document.getElementById('recovery-btn');
   const logout = document.getElementById('logout-btn');
   let mode = 'login';
+  let recoveryToken = null;
 
   function message(title, detail) {
-    status.innerHTML = '';
+    status.replaceChildren();
     const strong = document.createElement('strong');
     strong.textContent = title;
     status.appendChild(strong);
@@ -92,35 +93,58 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
   }
   function setMode(next) {
     mode = next;
-    submit.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-    signup.textContent = mode === 'signup' ? 'Back to sign in' : 'Create account';
-    password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-    password.minLength = mode === 'signup' ? 12 : 6;
-    note.textContent = mode === 'signup'
-      ? 'Use a unique password with at least 12 characters.'
-      : 'Your password is handled by Supabase Auth; AEGIS does not store it.';
-    message(mode === 'signup' ? 'Create your AEGIS account' : 'Secure sign-in', ' Your session is protected by Secure, HttpOnly cookies.');
+    const resetMode = mode === 'reset';
+    const signupMode = mode === 'signup';
+    submit.textContent = resetMode ? 'Update password' : (signupMode ? 'Create account' : 'Sign in');
+    signup.textContent = signupMode ? 'Back to sign in' : 'Create account';
+    signup.hidden = resetMode;
+    recovery.hidden = resetMode;
+    email.hidden = resetMode;
+    if (email.labels.length) email.labels[0].hidden = resetMode;
+    email.required = !resetMode;
+    password.required = true;
+    password.autocomplete = signupMode || resetMode ? 'new-password' : 'current-password';
+    password.minLength = signupMode || resetMode ? 12 : 6;
+    note.textContent = resetMode
+      ? 'Choose a new password with at least 12 characters.'
+      : (signupMode
+        ? 'Use a unique password with at least 12 characters.'
+        : 'Your password is handled by Supabase Auth; AEGIS does not store it.');
+    message(resetMode ? 'Reset your password' : (signupMode ? 'Create your AEGIS account' : 'Secure sign-in'),
+      resetMode ? ' Enter your new password below.' : ' Your session is protected by Secure, HttpOnly cookies.');
   }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     submit.disabled = true;
     try {
-      const result = await post(mode === 'signup' ? '/auth/signup' : '/auth/login', {
-        email: email.value.trim(),
-        password: password.value
-      });
-      if (result.status === 'verification_required') {
-        message('Check your email', ' Supabase requires email verification before you can sign in.');
-        note.textContent = 'Open the verification email, confirm your address, then return here to sign in.';
+      if (mode === 'reset') {
+        await post('/auth/recovery/complete', {
+          access_token: recoveryToken,
+          password: password.value
+        });
+        history.replaceState(null, '', location.pathname);
+        recoveryToken = null;
+        password.value = '';
+        setMode('login');
+        message('Password updated', ' Your password has been changed. Sign in with your new password.');
       } else {
-        message('Signed in successfully', ' Your AEGIS authentication session is active. Protected workspace features are still being prepared.');
-        form.hidden = true;
-        signup.hidden = true;
-        recovery.hidden = true;
-        logout.hidden = false;
+        const result = await post(mode === 'signup' ? '/auth/signup' : '/auth/login', {
+          email: email.value.trim(),
+          password: password.value
+        });
+        if (result.status === 'verification_required') {
+          message('Check your email', ' Supabase requires email verification before you can sign in.');
+          note.textContent = 'Open the verification email, confirm your address, then return here to sign in.';
+        } else {
+          message('Signed in successfully', ' Your AEGIS authentication session is active. Protected workspace features are still being prepared.');
+          form.hidden = true;
+          signup.hidden = true;
+          recovery.hidden = true;
+          logout.hidden = false;
+        }
       }
     } catch (error) {
-      message('Sign-in was not completed', ' ' + error.message);
+      message(mode === 'reset' ? 'Password update was not completed' : 'Sign-in was not completed', ' ' + error.message);
     } finally {
       submit.disabled = false;
     }
@@ -156,10 +180,18 @@ Sign in or create an account using AEGIS's Supabase authentication connection.
       message('Sign-out issue', ' Reload this page and try again.');
     }
   });
+
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (fragment.get('type') === 'recovery' && fragment.get('access_token')) {
+    recoveryToken = fragment.get('access_token');
+    history.replaceState(null, '', location.pathname + location.search);
+    setMode('reset');
+  }
+
   fetch('/auth/session', {credentials: 'same-origin'})
     .then(async response => response.ok ? response.json() : null)
     .then(session => {
-      if (session && session.signed_in) {
+      if (session && session.signed_in && mode !== 'reset') {
         message('Welcome back', ' Signed in as ' + (session.email || 'your account') + '.');
         form.hidden = true;
         signup.hidden = true;
