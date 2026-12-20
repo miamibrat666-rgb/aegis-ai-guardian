@@ -299,7 +299,7 @@ def project_home():
 
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
-    """Serve the sign-in screen preview; no credentials are accepted or stored."""
+    """Serve the AEGIS Supabase-backed sign-in page."""
     login_path = Path(__file__).resolve().parent.parent / "login.html"
     try:
         content = login_path.read_text(encoding="utf-8")
