@@ -13,7 +13,8 @@ from collections import deque
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -218,6 +219,32 @@ def _enforce_rate_limit(key: str) -> None:
                 headers={"Retry-After": "60"},
             )
         events.append(now)
+
+
+@app.get("/", include_in_schema=False)
+def project_home():
+    """Send visitors to the approved, read-only avatar profile preview."""
+    return RedirectResponse(url="/avatar-profile", status_code=307)
+
+
+@app.get("/avatar-profile", response_class=HTMLResponse, include_in_schema=False)
+def avatar_profile():
+    """Serve the approved avatar artwork as a static, non-authenticating preview."""
+    profile_path = Path(__file__).resolve().parent.parent / "avatar-profile.html"
+    try:
+        content = profile_path.read_text(encoding="utf-8")
+    except OSError:
+        raise HTTPException(status_code=503, detail="Avatar profile preview is unavailable.")
+    return HTMLResponse(
+        content=content,
+        headers={
+            "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/healthz")
