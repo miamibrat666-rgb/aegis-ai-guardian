@@ -12,6 +12,10 @@ This is an experimental prototype, not a certified security product or universal
 - Audit logs store SHA-256 hashes rather than raw prompt text
 - Human review and administrator-confirmed reset
 
+## Approved AEGIS avatar
+
+The [AEGIS Guardian Profile preview](avatar-profile.html) uses the approved avatar artwork without changing its design. The page is a visual profile preview only; it is not a login or authentication system. The current API has no user-account authentication flow.
+
 ## License
 MIT. See LICENSE.
 
