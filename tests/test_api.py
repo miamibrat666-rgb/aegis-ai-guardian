@@ -156,6 +156,20 @@ def test_avatar_profile_route_serves_approved_static_preview():
     assert response.headers["x-frame-options"] == "DENY"
 
 
+
+def test_voice_preview_serves_local_speech_ui_with_restrictive_csp():
+    client = TestClient(api.app)
+    response = client.get("/voice-preview")
+    assert response.status_code == 200
+    assert 'id="speakButton"' in response.text
+    assert "speechSynthesis" in response.text
+    assert "getUserMedia" not in response.text
+    csp = response.headers["content-security-policy"]
+    assert "connect-src 'none'" in csp
+    assert "script-src 'unsafe-inline'" in csp
+    assert response.headers["x-frame-options"] == "DENY"
+
+
 def test_project_home_redirects_to_avatar_profile():
     client = TestClient(api.app)
     response = client.get("/", follow_redirects=False)
