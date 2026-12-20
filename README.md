@@ -63,4 +63,4 @@ AEGIS includes a documented, human-governed improvement loop and scheduled regre
 
 ## Read-only threat intelligence feeds
 
-AEGIS can retrieve the official CISA Known Exploited Vulnerabilities catalog and query OSV for explicitly supplied package URLs. Both are authenticated, bounded, on-demand, advisory-only endpoints; they do not scan systems or trigger automatic actions. See [Read-only Threat Feeds](docs/READ-ONLY-THREAT-FEEDS.md) for API usage and limitations.
+AEGIS can retrieve the official CISA Known Exploited Vulnerabilities catalog and query OSV for explicitly supplied package URLs. Both are authenticated, bounded, on-demand, advisory-only endpoints; they do not scan systems or trigger automatic actions. See [Read-only Threat Feeds](docs/READ-ONLY-THREAT-FEEDS.md) for API usage and limitations. The opt-in [Threat Knowledge Ledger](docs/THREAT-KNOWLEDGE-LEDGER.md) records sourced findings and human decisions in a tamper-evident local store; it is not yet connected to the hosted service.
