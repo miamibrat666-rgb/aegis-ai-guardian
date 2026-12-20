@@ -20,6 +20,33 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_PACKAGES = 50
 TIMEOUT = 12
 
+PRIORITY_WATCHLIST = {
+    "CVE-2026-142748": {
+        "name": "NemesIIS / ASP.NET .NET Framework remote code execution",
+        "scope": "Windows IIS servers using affected classic ASP.NET/.NET Framework configurations",
+        "assessment": "Active exploitation and worm-like follow-on activity reported; verify vendor patches, restart, and investigate for persistence.",
+        "reference": "https://www.ncsc.nl/en/alerts/update-active-exploitation-of-a-vulnerability-in-microsoft-net-framework-nemesiis",
+    },
+    "CVE-2026-105519": {
+        "name": "IIS access-restriction bypass",
+        "scope": "Specific IIS applications using ASP.NET Forms authentication and configuration-based access restrictions",
+        "assessment": "Reported as actively exploited; apply the separate Windows out-of-band update and investigate affected hosts.",
+        "reference": "https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet",
+    },
+    "CVE-2026-145705": {
+        "name": "HTTP.sys information disclosure (iis2bleed)",
+        "scope": "Windows systems using affected HTTP.sys components",
+        "assessment": "Potential exposure of sensitive configuration data; patch and review secrets if exposure is plausible. Active exploitation was not confirmed in the cited advisory.",
+        "reference": "https://www.cert.europa.eu/publications/security-advisories/2026-024/",
+    },
+    "CVE-2026-139934": {
+        "name": "Azure API Management Classic authorization flaw",
+        "scope": "Azure API Management Classic tier instances",
+        "assessment": "CISA-listed exploited authorization issue; verify tier and apply Microsoft's security guidance.",
+        "reference": "https://www.securityweek.com/cisa-adds-exploited-azure-api-management-vulnerability-to-kev/",
+    },
+}
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -67,6 +94,7 @@ def direct_pypi_requirements() -> list[str]:
 
 def main() -> int:
     now = datetime.now(timezone.utc)
+    kev_records: list[dict] = []
     lines = [
         "# AEGIS public threat-watch report",
         "",
@@ -82,6 +110,7 @@ def main() -> int:
         records = kev.get("vulnerabilities") if isinstance(kev, dict) else None
         if not isinstance(records, list) or len(records) > 20000:
             raise ValueError("CISA KEV schema or record count was invalid")
+        kev_records = records
         cutoff = (now - timedelta(days=7)).date()
         recent = []
         for item in records:
@@ -145,6 +174,24 @@ def main() -> int:
         "- Act responsibly: preserve source links and uncertainty; require human review, tests, rollback planning, and explicit approval for changes.",
         "- This is a six-hour scheduled feed check, not continuous real-time monitoring or an AI self-learning system.",
     ]
+    lines += ["", "## AEGIS priority vulnerability watch", "",
+        "This fixed watchlist is a triage aid, not proof that AEGIS or any connected device is affected.",
+        "The CISA KEV column reflects whether the CVE appeared in the catalog returned by this run.",
+        ""]
+    kev_ids = {
+        item.get("cveID") for item in kev_records
+        if isinstance(item, dict) and isinstance(item.get("cveID"), str)
+    }
+    lines += ["| CVE | CISA KEV | Issue and scope | Current triage guidance | Reference |",
+              "|---|---|---|---|---|"]
+    for cve, details in PRIORITY_WATCHLIST.items():
+        listed = "Listed" if cve in kev_ids else "Not found in this feed snapshot"
+        name = clean(details["name"], 120)
+        scope = clean(details["scope"], 180)
+        assessment = clean(details["assessment"], 240)
+        reference = details["reference"]
+        lines.append(f"| {cve} | {listed} | {name}; {scope} | {assessment} | [Advisory]({reference}) |")
+
     if failures:
         lines += ["", "## Source failures", ""] + [f"- {item}" for item in failures]
 
