@@ -223,8 +223,31 @@ def _enforce_rate_limit(key: str) -> None:
 
 @app.get("/", include_in_schema=False)
 def project_home():
-    """Send visitors to the approved, read-only avatar profile preview."""
-    return RedirectResponse(url="/avatar-profile", status_code=307)
+    """Send visitors to the AEGIS sign-in screen."""
+    return RedirectResponse(url="/login", status_code=307)
+
+
+@app.get("/login", response_class=HTMLResponse, include_in_schema=False)
+def login_page():
+    """Serve the sign-in screen preview; no credentials are accepted or stored."""
+    login_path = Path(__file__).resolve().parent.parent / "login.html"
+    try:
+        content = login_path.read_text(encoding="utf-8")
+    except OSError:
+        raise HTTPException(status_code=503, detail="Login page is unavailable.")
+    return HTMLResponse(
+        content,
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+                "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/avatar-profile", response_class=HTMLResponse, include_in_schema=False)
