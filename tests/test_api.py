@@ -170,8 +170,19 @@ def test_voice_preview_serves_local_speech_ui_with_restrictive_csp():
     assert response.headers["x-frame-options"] == "DENY"
 
 
-def test_project_home_redirects_to_avatar_profile():
+def test_project_home_redirects_to_login():
     client = TestClient(api.app)
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
-    assert response.headers["location"] == "/avatar-profile"
+    assert response.headers["location"] == "/login"
+
+
+def test_login_page_is_a_non_authenticating_preview():
+    client = TestClient(api.app)
+    response = client.get("/login")
+    assert response.status_code == 200
+    assert "AEGIS AI Guardian" in response.text
+    assert "data:image/webp;base64," in response.text
+    assert "not connected to an authentication service" in response.text
+    assert "form-action 'none'" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
