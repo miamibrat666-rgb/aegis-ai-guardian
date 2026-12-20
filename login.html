@@ -21,7 +21,12 @@ h1{text-align:center;font-size:1.8rem;line-height:1.2;margin:.4rem 0}
 label{display:block;font-size:.9rem;font-weight:650;margin:.9rem 0 .35rem}
 input{width:100%;padding:.85rem 1rem;border-radius:.6rem;border:1px solid #50647c;background:#0d1828;color:#edf2f7;font:inherit}
 input:disabled{opacity:.65}
-button{width:100%;margin-top:1.2rem;padding:.9rem;border:0;border-radius:.65rem;background:#52647a;color:#d9e1ea;font:inherit;font-weight:750;cursor:not-allowed}
+button{width:100%;margin-top:1.2rem;padding:.9rem;border:0;border-radius:.65rem;background:#1768a9;color:#fff;font:inherit;font-weight:750;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #8bd9c4;outline-offset:2px}
+.actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.actions button{flex:1 1 42%;margin-top:.7rem;padding:.7rem .55rem;background:#263e59;font-size:.88rem}
+.actions button[hidden]{display:none}
+input:disabled,button:disabled{opacity:.6;cursor:not-allowed}
 .note{text-align:center;color:#aabbd0;font-size:.82rem;margin:1rem 0 0}
 .values{text-align:center;color:#8bd9c4;font-size:.72rem;font-weight:750;letter-spacing:.1em;margin:1.5rem 0 .2rem}
 a{color:#a7d7ff}
@@ -34,20 +39,134 @@ a{color:#a7d7ff}
 <div class="avatar"><img src="data:image/webp;base64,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" alt="Approved AEGIS guardian avatar"></div>
 <h1>Welcome back</h1>
 <p class="subtitle">Secure access to your AEGIS workspace</p>
-<div class="status" role="status">
-<strong>Authentication setup required</strong>
-This sign-in screen is a preview. It is not connected to an authentication service, and it will not accept or store passwords.
+<div class="status" id="auth-status" role="status" aria-live="polite">
+<strong>Secure sign-in</strong>
+Sign in or create an account using AEGIS's Supabase authentication connection.
 </div>
-<div class="fields" aria-describedby="auth-note">
+<form id="auth-form" class="fields" aria-describedby="auth-note">
 <label for="email">Email address</label>
-<input id="email" type="email" autocomplete="username" placeholder="you@example.com" disabled>
+<input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required maxlength="320">
 <label for="password">Password</label>
-<input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" disabled>
-<button type="button" disabled>Sign in unavailable</button>
+<input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 12 characters" required minlength="12" maxlength="256">
+<button id="submit-btn" type="submit">Sign in</button>
+</form>
+<div class="actions">
+<button id="signup-btn" type="button">Create account</button>
+<button id="recovery-btn" type="button">Forgot password?</button>
+<button id="logout-btn" type="button" hidden>Sign out</button>
 </div>
-<p class="note" id="auth-note">Account sign-in will be enabled after a secure identity provider is configured.</p>
+<p class="note" id="auth-note">Passwords are sent directly to the configured identity provider over HTTPS. AEGIS does not store them.</p>
 <p class="values">PROTECT LIFE • PREVENT HARM • ACT RESPONSIBLY</p>
 <p class="note"><a href="/voice-preview">Open voice preview</a> · <a href="/avatar-profile">Avatar profile</a></p>
 </main>
+<script>
+(() => {
+  const form = document.getElementById('auth-form');
+  const email = document.getElementById('email');
+  const password = document.getElementById('password');
+  const status = document.getElementById('auth-status');
+  const note = document.getElementById('auth-note');
+  const submit = document.getElementById('submit-btn');
+  const signup = document.getElementById('signup-btn');
+  const recovery = document.getElementById('recovery-btn');
+  const logout = document.getElementById('logout-btn');
+  let mode = 'login';
+
+  function message(title, detail) {
+    status.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    status.appendChild(strong);
+    status.appendChild(document.createTextNode(detail));
+  }
+  async function post(path, body) {
+    const response = await fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'The request could not be completed.');
+    return data;
+  }
+  function setMode(next) {
+    mode = next;
+    submit.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+    password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    note.textContent = mode === 'signup'
+      ? 'Use a unique password with at least 12 characters.'
+      : 'Your password is handled by Supabase Auth; AEGIS does not store it.';
+    message(mode === 'signup' ? 'Create your AEGIS account' : 'Secure sign-in', ' Your session is protected by Secure, HttpOnly cookies.');
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const result = await post(mode === 'signup' ? '/auth/signup' : '/auth/login', {
+        email: email.value.trim(),
+        password: password.value
+      });
+      if (result.status === 'verification_required') {
+        message('Check your email', ' Supabase requires email verification before you can sign in.');
+        note.textContent = 'Open the verification email, confirm your address, then return here to sign in.';
+      } else {
+        message('Signed in successfully', ' Your AEGIS authentication session is active. Protected workspace features are still being prepared.');
+        form.hidden = true;
+        signup.hidden = true;
+        recovery.hidden = true;
+        logout.hidden = false;
+      }
+    } catch (error) {
+      message('Sign-in was not completed', ' ' + error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  signup.addEventListener('click', () => setMode(mode === 'signup' ? 'login' : 'signup'));
+  recovery.addEventListener('click', async () => {
+    if (!email.value.trim()) {
+      message('Email required', ' Enter your email address above, then choose Forgot password again.');
+      email.focus();
+      return;
+    }
+    recovery.disabled = true;
+    try {
+      await post('/auth/recovery', {email: email.value.trim()});
+      message('Check your email', ' If the address is registered, Supabase will send password-reset instructions.');
+    } catch (error) {
+      message('Request not completed', ' ' + error.message);
+    } finally {
+      recovery.disabled = false;
+    }
+  });
+  logout.addEventListener('click', async () => {
+    try {
+      await post('/auth/logout', {});
+      form.hidden = false;
+      signup.hidden = false;
+      recovery.hidden = false;
+      logout.hidden = true;
+      password.value = '';
+      setMode('login');
+      message('Signed out', ' Your AEGIS session has been closed.');
+    } catch (error) {
+      message('Sign-out issue', ' Reload this page and try again.');
+    }
+  });
+  fetch('/auth/session', {credentials: 'same-origin'})
+    .then(async response => response.ok ? response.json() : null)
+    .then(session => {
+      if (session && session.signed_in) {
+        message('Welcome back', ' Signed in as ' + (session.email || 'your account') + '.');
+        form.hidden = true;
+        signup.hidden = true;
+        recovery.hidden = true;
+        logout.hidden = false;
+      }
+    })
+    .catch(() => {});
+})();
+</script>
 </body>
 </html>
