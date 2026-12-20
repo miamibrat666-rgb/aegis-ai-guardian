@@ -293,3 +293,56 @@ def test_supabase_password_recovery_validates_token_before_update(monkeypatch):
     assert response.json() == {"status": "password_updated"}
     assert calls[0] == ("GET", "/auth/v1/user", None, "recovery-access-token-1234567890")
     assert calls[1] == ("PUT", "/auth/v1/user", {"password": "a-new-strong-password"}, "recovery-access-token-1234567890")
+
+
+
+def test_logout_revokes_supabase_session_and_clears_both_cookies(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    calls = []
+
+    def fake_auth_request(method, path, payload=None, access_token=None):
+        calls.append((method, path, access_token))
+        return {}
+
+    monkeypatch.setattr(api, "_supabase_auth_request", fake_auth_request)
+    client = TestClient(api.app, base_url="https://testserver")
+    client.cookies.set("aegis_access_token", "valid-access-token")
+    client.cookies.set("aegis_refresh_token", "valid-refresh-token")
+
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "signed_out"}
+    assert calls == [("POST", "/auth/v1/logout", "valid-access-token")]
+    set_cookie = response.headers.get_list("set-cookie")
+    assert any("aegis_access_token" in value and "Max-Age=0" in value for value in set_cookie)
+    assert any("aegis_refresh_token" in value and "Max-Age=0" in value for value in set_cookie)
+    assert "valid-access-token" not in response.text
+    assert "valid-refresh-token" not in response.text
+    assert client.get("/auth/session").status_code == 401
+
+
+def test_logout_clears_local_cookies_even_if_supabase_revoke_fails(monkeypatch):
+    from fastapi import HTTPException
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+
+    def failed_revoke(*args, **kwargs):
+        raise HTTPException(status_code=502, detail="temporary upstream failure")
+
+    monkeypatch.setattr(api, "_supabase_auth_request", failed_revoke)
+    client = TestClient(api.app, base_url="https://testserver")
+    client.cookies.set("aegis_access_token", "valid-access-token")
+    client.cookies.set("aegis_refresh_token", "valid-refresh-token")
+
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "signed_out"}
+    assert any("aegis_access_token" in value and "Max-Age=0" in value
+               for value in response.headers.get_list("set-cookie"))
+    assert any("aegis_refresh_token" in value and "Max-Age=0" in value
+               for value in response.headers.get_list("set-cookie"))
+    assert client.get("/auth/session").status_code == 401
