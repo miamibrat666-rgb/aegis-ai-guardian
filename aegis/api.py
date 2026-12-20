@@ -7,12 +7,14 @@ import hashlib
 import json
 import hmac
 import os
+import re
+import httpx
 import threading
 import time
 from collections import deque
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
@@ -159,6 +161,74 @@ class InspectionResponse(BaseModel):
     reason: str
 
 
+class AuthCredentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=256)
+
+
+class RecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+
+
+def _supabase_configured() -> bool:
+    return bool(os.getenv("SUPABASE_URL", "").rstrip("/") and os.getenv("SUPABASE_PUBLISHABLE_KEY", ""))
+
+
+def _supabase_auth_request(method: str, path: str, payload: Optional[dict] = None, access_token: Optional[str] = None):
+    """Call Supabase Auth using only the public publishable key; never a secret key."""
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+    if not base_url or not publishable_key:
+        raise HTTPException(status_code=503, detail="Supabase sign-in is not configured.")
+    if not base_url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Supabase URL must use HTTPS.")
+    headers = {"apikey": publishable_key, "Accept": "application/json"}
+    if access_token:
+        headers["Authorization"] = "Bearer " + access_token
+    try:
+        with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+            upstream = client.request(method, base_url + path, headers=headers, json=payload)
+    except httpx.RequestError:
+        raise HTTPException(status_code=502, detail="The authentication service is temporarily unavailable.")
+    if upstream.status_code in (400, 401, 403):
+        raise HTTPException(status_code=401, detail="Authentication failed. Check your details and try again.")
+    if upstream.status_code >= 500 or upstream.status_code == 429:
+        raise HTTPException(status_code=502, detail="The authentication service is temporarily unavailable.")
+    if upstream.status_code >= 400:
+        raise HTTPException(status_code=400, detail="The authentication request could not be completed.")
+    if not upstream.content:
+        return {}
+    try:
+        data = upstream.json()
+    except ValueError:
+        raise HTTPException(status_code=502, detail="The authentication service returned an invalid response.")
+    return data if isinstance(data, dict) else {}
+
+
+def _set_auth_cookies(response: JSONResponse, tokens: dict) -> None:
+    access = tokens.get("access_token")
+    refresh = tokens.get("refresh_token")
+    if not isinstance(access, str) or not isinstance(refresh, str):
+        raise HTTPException(status_code=502, detail="The authentication service did not return a valid session.")
+    try:
+        max_age = max(60, min(int(tokens.get("expires_in", 3600)), 86400))
+    except (TypeError, ValueError):
+        max_age = 3600
+    response.set_cookie("aegis_access_token", access, max_age=max_age, httponly=True, secure=True, samesite="lax", path="/")
+    response.set_cookie("aegis_refresh_token", refresh, max_age=60 * 60 * 24 * 30, httponly=True, secure=True, samesite="lax", path="/")
+
+
+def _clear_auth_cookies(response: JSONResponse) -> None:
+    response.delete_cookie("aegis_access_token", path="/", httponly=True, secure=True, samesite="lax")
+    response.delete_cookie("aegis_refresh_token", path="/", httponly=True, secure=True, samesite="lax")
+
+
+def _valid_email(value: str) -> bool:
+    return bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", value))
+
+
 def _authorize(authorization: Optional[str]) -> str:
     expected = os.getenv("AEGIS_API_KEY", "")
     if len(expected) < 32:
@@ -248,6 +318,87 @@ def login_page():
             "Cache-Control": "no-store",
         },
     )
+
+
+@app.post("/auth/login")
+def auth_login(credentials: AuthCredentials):
+    """Authenticate with Supabase; tokens are stored only in Secure HttpOnly cookies."""
+    if not _valid_email(credentials.email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    tokens = _supabase_auth_request(
+        "POST", "/auth/v1/token?grant_type=password",
+        {"email": credentials.email, "password": credentials.password},
+    )
+    response = JSONResponse({"status": "signed_in"})
+    _set_auth_cookies(response, tokens)
+    return response
+
+
+@app.post("/auth/signup")
+def auth_signup(credentials: AuthCredentials):
+    """Create a Supabase Auth account without exposing session tokens to JavaScript."""
+    if not _valid_email(credentials.email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    result = _supabase_auth_request(
+        "POST", "/auth/v1/signup",
+        {"email": credentials.email, "password": credentials.password},
+    )
+    if not result.get("access_token") or not result.get("refresh_token"):
+        return JSONResponse({"status": "verification_required"})
+    response = JSONResponse({"status": "signed_in"})
+    _set_auth_cookies(response, result)
+    return response
+
+
+@app.post("/auth/recovery")
+def auth_recovery(request: Request, recovery: RecoveryRequest):
+    """Send a password-reset email; Supabase must allow this redirect URL."""
+    if not _valid_email(recovery.email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    redirect_to = str(request.url_for("login_page"))
+    _supabase_auth_request(
+        "POST", "/auth/v1/recover",
+        {"email": recovery.email, "redirect_to": redirect_to},
+    )
+    return {"status": "recovery_email_requested"}
+
+
+@app.get("/auth/session")
+def auth_session(request: Request):
+    """Validate the HttpOnly session and refresh it when the access token expires."""
+    access = request.cookies.get("aegis_access_token")
+    refresh = request.cookies.get("aegis_refresh_token")
+    if not access:
+        raise HTTPException(status_code=401, detail="Sign-in required.")
+    try:
+        user = _supabase_auth_request("GET", "/auth/v1/user", access_token=access)
+    except HTTPException as exc:
+        if exc.status_code != 401 or not refresh:
+            raise HTTPException(status_code=401, detail="Sign-in required.")
+        tokens = _supabase_auth_request(
+            "POST", "/auth/v1/token?grant_type=refresh_token",
+            {"refresh_token": refresh},
+        )
+        access = tokens.get("access_token")
+        user = tokens.get("user") or _supabase_auth_request("GET", "/auth/v1/user", access_token=access)
+        response = JSONResponse({"signed_in": True, "email": user.get("email")})
+        _set_auth_cookies(response, tokens)
+        return response
+    return {"signed_in": True, "email": user.get("email")}
+
+
+@app.post("/auth/logout")
+def auth_logout(request: Request):
+    """Revoke the current Supabase session when possible and always clear local cookies."""
+    access = request.cookies.get("aegis_access_token")
+    if access and _supabase_configured():
+        try:
+            _supabase_auth_request("POST", "/auth/v1/logout", access_token=access)
+        except HTTPException:
+            pass
+    response = JSONResponse({"status": "signed_out"})
+    _clear_auth_cookies(response)
+    return response
 
 
 @app.get("/avatar-profile", response_class=HTMLResponse, include_in_schema=False)
