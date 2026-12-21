@@ -1,3 +1,6 @@
+# Starlette security floor for the December 2026 advisories.
+# Keep this compatible with FastAPI; review this floor when upgrading FastAPI.
+starlette>=1.11.2,<2
 fastapi>=0.163.2,<1
 uvicorn[standard]>=0.30,<1
 httpx>=0.27,<1
