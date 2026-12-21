@@ -25,6 +25,7 @@ from .guardian import Guardian
 from .self_check import run_self_check, repair_state_storage
 from .federation import router as federation_router
 from .monitor import MonitorEvent, monitor as _monitor
+from .workspace import router as workspace_router
 
 _ALLOWED_HOSTS = [
     host.strip()
@@ -131,6 +132,7 @@ app = FastAPI(
 )
 
 app.include_router(federation_router)
+app.include_router(workspace_router)
 
 MAX_BODY_BYTES = 128_000
 RATE_LIMIT_REQUESTS = 60
