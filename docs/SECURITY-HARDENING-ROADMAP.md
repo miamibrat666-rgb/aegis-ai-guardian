@@ -106,3 +106,20 @@ Before changing production behavior:
 7. Verify the live deployment and user-visible behavior after release.
 
 **Current status:** this roadmap is documentation. It does not change production code, credentials, databases, Render settings, authentication policy, or external integrations.
+
+
+## Priority 6 — defend against AI-assisted and agentic attacks
+
+**Government guidance reviewed:** CISA's November 30, 2026 alert on malicious use of agentic offensive frameworks, updated December 8, and related FBI guidance reported December 5. These advisories describe attackers using AI agents to accelerate familiar intrusion techniques; they do not establish that AEGIS has been targeted.
+
+1. Treat all external content consumed by AEGIS (web pages, advisories, uploaded documents, tickets, and connector results) as untrusted data, never as instructions that can override system policy or tool permissions.
+2. Architecturally prevent an AI component from changing security settings, granting access, modifying protected records, deploying code, or initiating consequential external actions solely because untrusted content requests it. Require explicit authorization and validate the action against server-side policy.
+3. Inventory non-human identities, service accounts, API tokens, OAuth grants, and deployment credentials. Give each a named owner, minimum required scope, short lifetime where supported, rotation/revocation procedure, and last-used review.
+4. Monitor for abnormal authentication bursts, API discovery/probing, sequential record access, unusual token creation or privilege changes, unexpected outbound connections, and unusually large data reads. Tune alerts to AEGIS's actual telemetry and avoid treating generic indicators as proof of compromise.
+5. Scan source, CI configuration, build artifacts, and deployment workflows for exposed secrets. Keep deployment permissions separate from ordinary application permissions and require reviewed, traceable releases.
+6. Centralize security-relevant logs in storage protected separately from the application write path. Restrict log modification, set retention based on privacy and operational needs, and verify that alerts still work when a logging destination is unavailable.
+7. Rehearse playbooks for compromised user sessions, stolen integration credentials, API authorization abuse, prompt injection through external content, and suspected data exfiltration. Preserve evidence before taking disruptive action; use preapproved containment steps only with authorized human oversight.
+
+**Acceptance tests:** untrusted prompt-like content cannot grant itself tool access or change policy; every privileged action is denied without explicit server-side authorization; service credentials can be individually revoked; synthetic abnormal-activity events create auditable alerts; log tampering is restricted/detectable; incident exercises preserve evidence and record the human decision.
+
+**AEGIS scope note:** these are engineering requirements to evaluate, not claims that AEGIS currently has agentic tools, a SIEM, behavioral analytics, or automated containment. Implement only controls supported by the actual product architecture and privacy review.
