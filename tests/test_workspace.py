@@ -101,3 +101,10 @@ def test_workspace_settings_are_bounded_json_objects():
         workspace.WorkspaceSettingsUpdate(settings={"payload": "x" * 17_000})
     with pytest.raises(ValidationError):
         workspace.WorkspaceSettingsUpdate(settings={"not_finite": float("nan")})
+
+
+def test_workspace_rejects_non_uuid_identity_subject(client, monkeypatch):
+    monkeypatch.setattr(workspace, "_verified_user", lambda token: {"id": "not-a-uuid"})
+    client.cookies.set("aegis_access_token", "synthetic-access-token")
+    response = client.get("/workspace/settings")
+    assert response.status_code == 401
