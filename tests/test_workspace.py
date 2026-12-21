@@ -14,7 +14,9 @@ USER_B = "22222222-2222-4222-8222-222222222222"
 def client(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
-    return TestClient(api.app, base_url="https://aegis.example")
+    # The app's TrustedHostMiddleware allowlist includes testserver by default.
+    # Use that approved host rather than triggering middleware's 400 response.
+    return TestClient(api.app, base_url="https://testserver")
 
 
 def test_workspace_requires_signed_in_cookie(client):
@@ -25,9 +27,11 @@ def test_workspace_requires_signed_in_cookie(client):
 def test_workspace_get_scopes_database_query_to_verified_user(client, monkeypatch):
     calls = []
     monkeypatch.setattr(workspace, "_verified_user", lambda token: {"id": USER_A})
+
     def fake_request(method, path, token, payload=None, *, prefer=None):
         calls.append((method, path, token, payload, prefer))
         return [{"settings": {"theme": "dark"}}]
+
     monkeypatch.setattr(workspace, "_request_supabase", fake_request)
     client.cookies.set("aegis_access_token", "synthetic-access-token")
 
@@ -43,16 +47,18 @@ def test_workspace_get_scopes_database_query_to_verified_user(client, monkeypatc
 def test_workspace_update_uses_verified_subject_and_same_origin(client, monkeypatch):
     calls = []
     monkeypatch.setattr(workspace, "_verified_user", lambda token: {"id": USER_A})
+
     def fake_request(method, path, token, payload=None, *, prefer=None):
         calls.append((method, path, token, payload, prefer))
         return [{"settings": {"display_name": "Aegis"}}]
+
     monkeypatch.setattr(workspace, "_request_supabase", fake_request)
     client.cookies.set("aegis_access_token", "synthetic-access-token")
 
     response = client.put(
         "/workspace/settings",
         json={"settings": {"display_name": "Aegis"}},
-        headers={"Origin": "https://aegis.example"},
+        headers={"Origin": "https://testserver"},
     )
 
     assert response.status_code == 200
@@ -80,15 +86,17 @@ def test_workspace_update_rejects_client_selected_user_id(client, monkeypatch):
     response = client.put(
         "/workspace/settings",
         json={"user_id": USER_B, "settings": {"theme": "dark"}},
-        headers={"Origin": "https://aegis.example"},
+        headers={"Origin": "https://testserver"},
     )
     assert response.status_code == 422
 
 
 def test_workspace_database_policy_denial_fails_closed(client, monkeypatch):
     monkeypatch.setattr(workspace, "_verified_user", lambda token: {"id": USER_A})
+
     def denied(*args, **kwargs):
         raise HTTPException(status_code=403, detail="policy denied")
+
     monkeypatch.setattr(workspace, "_request_supabase", denied)
     client.cookies.set("aegis_access_token", "synthetic-access-token")
     response = client.get("/workspace/settings")
@@ -97,6 +105,7 @@ def test_workspace_database_policy_denial_fails_closed(client, monkeypatch):
 
 def test_workspace_settings_are_bounded_json_objects():
     from pydantic import ValidationError
+
     with pytest.raises(ValidationError):
         workspace.WorkspaceSettingsUpdate(settings={"payload": "x" * 17_000})
     with pytest.raises(ValidationError):
