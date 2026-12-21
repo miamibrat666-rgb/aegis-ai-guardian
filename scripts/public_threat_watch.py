@@ -14,6 +14,8 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from turntag_intel import advisory_report_lines
+
 CISA_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 MAX_BYTES = 8 * 1024 * 1024
@@ -104,6 +106,7 @@ def main() -> int:
         "- Safety: read-only; no package installation, exploit testing, automatic fixes, issue creation, or deployment.",
         "",
     ]
+    lines += advisory_report_lines()
     failures: list[str] = []
 
     try:
