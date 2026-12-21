@@ -25,6 +25,6 @@ jobs:
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
       - name: Enforce patched Starlette security floor
         run: |
-          python -c 'from importlib.metadata import version; v=version("starlette"); parts=tuple(int(p) for p in v.split(".")[:3]); assert parts >= (1, 11, 2), f"Starlette {v} is below required 1.11.2"; print(f"Starlette {v} satisfies the security floor")'
+          python -c 'from importlib.metadata import version; from packaging.version import Version; v=version("starlette"); assert Version(v) >= Version("1.11.2"), f"Starlette {v} is below required 1.11.2"; print(f"Starlette {v} satisfies the security floor")'
       - name: Run tests
         run: python -m pytest -q
