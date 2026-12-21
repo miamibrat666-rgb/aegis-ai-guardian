@@ -7,6 +7,7 @@ import json
 import os
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -103,7 +104,11 @@ def _current_user(request: Request) -> tuple[str, str]:
     if not access_token:
         raise HTTPException(status_code=401, detail="Sign-in required.")
     user = _verified_user(access_token)
-    return user["id"], access_token
+    try:
+        subject = str(UUID(user["id"]))
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(status_code=401, detail="Sign-in required.")
+    return subject, access_token
 
 
 def _require_same_origin(request: Request) -> None:
