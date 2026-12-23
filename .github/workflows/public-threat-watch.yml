@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   read-only-threat-feed-review:
-    name: Read-only CISA and OSV feed review
+    name: Read-only public threat-feed review
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -35,4 +35,7 @@ jobs:
 
       - name: Review trusted public threat feeds
         working-directory: aegis-source
+        env:
+          # Never expose the URLhaus secret to pull-request code or non-main manual runs.
+          URLHAUS_AUTH_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && secrets.URLHAUS_AUTH_KEY || '' }}
         run: python3 scripts/public_threat_watch.py
