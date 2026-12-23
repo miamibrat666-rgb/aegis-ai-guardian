@@ -139,22 +139,22 @@ def parse_atlas_metadata(payload: str) -> dict:
     if len(payload.encode("utf-8")) > MAX_ATLAS_BYTES:
         raise ValueError("MITRE ATLAS dataset exceeded size limit")
     collection = re.search(
-        r"(?ms)^collection:\\s*\\n(.*?)(?=^[A-Za-z0-9_-]+:|\\Z)", payload
+        r"(?ms)^collection:\s*\n(.*?)(?=^[A-Za-z0-9_-]+:|\Z)", payload
     )
     if not collection:
         raise ValueError("MITRE ATLAS collection metadata was missing")
     version = re.search(
-        r"(?m)^\\s+version:\\s*['\\"]?([0-9]{4}\\.[0-9]{2}(?:\\.[0-9]+)?)",
+        r"(?m)^\s+version:\s*['\"]?([0-9]{4}\.[0-9]{2}(?:\.[0-9]+)?)",
         collection.group(1),
     )
     if not version:
         raise ValueError("MITRE ATLAS content version was missing")
     techniques = re.search(
-        r"(?ms)^techniques:\\s*\\n(.*?)(?=^[A-Za-z0-9_-]+:|\\Z)", payload
+        r"(?ms)^techniques:\s*\n(.*?)(?=^[A-Za-z0-9_-]+:|\Z)", payload
     )
     technique_count = 0
     if techniques:
-        technique_count = len(re.findall(r"(?m)^\\s*-\\s+id:\\s*AML\\.", techniques.group(1)))
+        technique_count = len(re.findall(r"(?m)^\s*-\s+id:\s*AML\.", techniques.group(1)))
     return {"version": version.group(1), "technique_count": technique_count}
 
 
