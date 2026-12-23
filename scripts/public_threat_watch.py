@@ -6,6 +6,7 @@ requirements. Feed data is untrusted input and is summarized, never executed.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import csv
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ from urllib.parse import urlsplit
 
 CISA_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 OSV_URL = "https://api.osv.dev/v1/querybatch"
-URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/urls_recent.txt"
+URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/recent.csv"
 ATLAS_LATEST_URL = "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main/dist/ATLAS-latest.yaml"
 MAX_URLHAUS_BYTES = 2 * 1024 * 1024
 MAX_ATLAS_BYTES = 8 * 1024 * 1024
@@ -115,22 +116,33 @@ def fetch_text(url: str, *, max_bytes: int) -> str:
 
 
 def count_urlhaus_indicators(payload: str) -> int:
-    """Count URL indicators without displaying, resolving, or visiting them."""
+    """Count CSV records containing URL indicators without displaying or visiting them."""
     if len(payload.encode("utf-8")) > MAX_URLHAUS_BYTES:
         raise ValueError("URLhaus export exceeded size limit")
     count = 0
-    for line in payload.splitlines():
-        candidate = line.strip()
-        if not candidate or candidate.startswith("#") or len(candidate) > 4096:
-            continue
-        try:
-            parsed = urlsplit(candidate)
-            if parsed.scheme.lower() in {"http", "https", "ftp"} and parsed.hostname:
+    try:
+        rows = csv.reader(payload.splitlines())
+        for row in rows:
+            if not row:
+                continue
+            is_indicator = False
+            for cell in row:
+                candidate = cell.strip()
+                if not candidate or len(candidate) > 4096:
+                    continue
+                try:
+                    parsed = urlsplit(candidate)
+                    if parsed.scheme.lower() in {"http", "https", "ftp"} and parsed.hostname:
+                        is_indicator = True
+                        break
+                except ValueError:
+                    continue
+            if is_indicator:
                 count += 1
-        except ValueError:
-            continue
-        if count > 50000:
-            raise ValueError("URLhaus export exceeded indicator limit")
+            if count > 50000:
+                raise ValueError("URLhaus export exceeded indicator limit")
+    except csv.Error as exc:
+        raise ValueError("URLhaus export had invalid CSV") from exc
     return count
 
 
