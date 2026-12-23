@@ -8,7 +8,7 @@ The scheduled GitHub Actions workflow runs every three hours at minute 17 UTC an
 
 - CISA's Known Exploited Vulnerabilities (KEV) catalog, highlighting entries added in the last seven days.
 - OSV's public vulnerability API, querying package-level advisories for direct PyPI requirements in `requirements.txt`.
-- URLhaus (abuse.ch), which publishes malware-distribution URL indicators. This source requires an operator-provided abuse.ch Auth-Key in the GitHub Actions secret `URLHAUS_AUTH_KEY`. Until configured, the report explicitly says the source is not configured. AEGIS counts valid URL indicators only; it does not print, resolve, visit, block, or download them or any malware samples.
+- URLhaus (abuse.ch), which publishes malware-distribution URL indicators through its documented CSV export ([API documentation](https://urlhaus.abuse.ch/api/)). This source requires an operator-provided abuse.ch Auth-Key in the GitHub Actions secret `URLHAUS_AUTH_KEY`. Until configured, the report explicitly says the source is not configured. AEGIS counts valid URL indicators only; it does not print, resolve, visit, block, or download them or any malware samples.
 - MITRE ATLAS, the public adversary knowledge base for AI systems. AEGIS reads its latest published YAML dataset and reports its content version and technique-record count. The ATLAS project describes itself as a living knowledge base and documents monthly content releases. This is a release/version watch, not a real-time stream of incidents or proof of attacks against AEGIS.
 
 ## Output and safety boundaries
