@@ -32,16 +32,16 @@ def test_urlhaus_rejects_invalid_auth_key_before_network_access():
 
 def test_atlas_metadata_parser_extracts_only_version_and_technique_count():
     payload = (
-        "collection:\\n"
-        "  id: test-collection\\n"
-        '  version: "2026.12"\\n'
-        "techniques:\\n"
-        "  - id: AML.T0001\\n"
-        "    name: Example technique\\n"
-        "  - id: AML.T0002\\n"
-        "    name: Another technique\\n"
-        "mitigations:\\n"
-        "  - id: AML.M0001\\n"
+        "collection:\n"
+        "  id: test-collection\n"
+        '  version: "2026.12"\n'
+        "techniques:\n"
+        "  - id: AML.T0001\n"
+        "    name: Example technique\n"
+        "  - id: AML.T0002\n"
+        "    name: Another technique\n"
+        "mitigations:\n"
+        "  - id: AML.M0001\n"
     )
     assert MODULE["parse_atlas_metadata"](payload) == {
         "version": "2026.12",
@@ -51,7 +51,7 @@ def test_atlas_metadata_parser_extracts_only_version_and_technique_count():
 
 def test_atlas_parser_rejects_missing_release_version():
     try:
-        MODULE["parse_atlas_metadata"]("collection:\\n  id: missing-version\\n")
+        MODULE["parse_atlas_metadata"]("collection:\n  id: missing-version\n")
     except ValueError as exc:
         assert "version" in str(exc)
     else:
