@@ -7,11 +7,10 @@ MODULE = run_path("scripts/public_threat_watch.py")
 
 def test_urlhaus_counts_only_url_indicators_without_exposing_them():
     payload = (
-        "# URLhaus export\n"
-        "https://malware.example/payload.bin\n"
-        "ftp://malware.example/dropper\n"
-        "javascript:alert(1)\n"
-        "not a URL\n"
+        "id,dateadded,url\n"
+        "1,2026-12-23,https://malware.example/payload.bin\n"
+        "2,2026-12-23,ftp://malware.example/dropper\n"
+        "3,2026-12-23,javascript:alert(1)\n"
     )
     assert MODULE["count_urlhaus_indicators"](payload) == 2
 
