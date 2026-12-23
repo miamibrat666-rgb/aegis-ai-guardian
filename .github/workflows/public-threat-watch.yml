@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   read-only-threat-feed-review:
-    name: Read-only CISA and OSV feed review
+    name: Read-only public threat-feed review
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
