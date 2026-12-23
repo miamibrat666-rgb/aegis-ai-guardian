@@ -17,5 +17,7 @@ def test_threat_watch_docs_disclose_actual_feed_scope():
     docs = Path("docs/PUBLIC-THREAT-WATCH.md").read_text(encoding="utf-8")
     assert "CISA" in docs
     assert "OSV" in docs
-    assert "does **not** ingest a dedicated malware-intelligence feed" in docs
-    assert "AI-specific threat feed" in docs
+    assert "URLhaus" in docs
+    assert "URLHAUS_AUTH_KEY" in docs
+    assert "MITRE ATLAS" in docs
+    assert "release/version watch" in docs
