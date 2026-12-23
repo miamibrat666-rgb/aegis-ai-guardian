@@ -13,9 +13,14 @@ import re
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import urlsplit
 
 CISA_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 OSV_URL = "https://api.osv.dev/v1/querybatch"
+URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/urls_recent.txt"
+ATLAS_LATEST_URL = "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main/dist/ATLAS-latest.yaml"
+MAX_URLHAUS_BYTES = 2 * 1024 * 1024
+MAX_ATLAS_BYTES = 8 * 1024 * 1024
 MAX_BYTES = 8 * 1024 * 1024
 MAX_PACKAGES = 50
 TIMEOUT = 12
@@ -92,6 +97,83 @@ def direct_pypi_requirements() -> list[str]:
     return sorted(names)
 
 
+def fetch_text(url: str, *, max_bytes: int) -> str:
+    """Fetch bounded plain text from a fixed HTTPS source without redirects."""
+    request = Request(
+        url,
+        headers={"Accept": "text/plain", "User-Agent": "AEGIS-public-threat-watch/1.0"},
+        method="GET",
+    )
+    opener = build_opener(NoRedirect())
+    with opener.open(request, timeout=TIMEOUT) as response:
+        if response.status != 200:
+            raise ValueError("unexpected upstream status")
+        raw = response.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError("upstream response exceeded size limit")
+    return raw.decode("utf-8")
+
+
+def count_urlhaus_indicators(payload: str) -> int:
+    """Count URL indicators without displaying, resolving, or visiting them."""
+    if len(payload.encode("utf-8")) > MAX_URLHAUS_BYTES:
+        raise ValueError("URLhaus export exceeded size limit")
+    count = 0
+    for line in payload.splitlines():
+        candidate = line.strip()
+        if not candidate or candidate.startswith("#") or len(candidate) > 4096:
+            continue
+        try:
+            parsed = urlsplit(candidate)
+            if parsed.scheme.lower() in {"http", "https", "ftp"} and parsed.hostname:
+                count += 1
+        except ValueError:
+            continue
+        if count > 50000:
+            raise ValueError("URLhaus export exceeded indicator limit")
+    return count
+
+
+def parse_atlas_metadata(payload: str) -> dict:
+    """Extract only release metadata and technique count from public ATLAS YAML."""
+    if len(payload.encode("utf-8")) > MAX_ATLAS_BYTES:
+        raise ValueError("MITRE ATLAS dataset exceeded size limit")
+    collection = re.search(
+        r"(?ms)^collection:\\s*\\n(.*?)(?=^[A-Za-z0-9_-]+:|\\Z)", payload
+    )
+    if not collection:
+        raise ValueError("MITRE ATLAS collection metadata was missing")
+    version = re.search(
+        r"(?m)^\\s+version:\\s*['\\"]?([0-9]{4}\\.[0-9]{2}(?:\\.[0-9]+)?)",
+        collection.group(1),
+    )
+    if not version:
+        raise ValueError("MITRE ATLAS content version was missing")
+    techniques = re.search(
+        r"(?ms)^techniques:\\s*\\n(.*?)(?=^[A-Za-z0-9_-]+:|\\Z)", payload
+    )
+    technique_count = 0
+    if techniques:
+        technique_count = len(re.findall(r"(?m)^\\s*-\\s+id:\\s*AML\\.", techniques.group(1)))
+    return {"version": version.group(1), "technique_count": technique_count}
+
+
+def urlhaus_summary(auth_key: str | None) -> dict:
+    """Read URLhaus URL metadata only; never download or visit listed URLs."""
+    key = (auth_key or "").strip()
+    if not key:
+        return {"status": "not configured", "indicator_count": None}
+    if len(key) > 256 or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+        raise ValueError("URLhaus authentication key has an invalid format")
+    payload = fetch_text(URLHAUS_EXPORT_URL.format(key), max_bytes=MAX_URLHAUS_BYTES)
+    return {"status": "successful", "indicator_count": count_urlhaus_indicators(payload)}
+
+
+def atlas_summary() -> dict:
+    payload = fetch_text(ATLAS_LATEST_URL, max_bytes=MAX_ATLAS_BYTES)
+    return parse_atlas_metadata(payload)
+
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     kev_records: list[dict] = []
@@ -164,6 +246,28 @@ def main() -> int:
     except (HTTPError, URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
         failures.append("OSV: " + clean(str(exc), 180))
         lines += ["", "## OSV package-level advisories", "", "- Feed status: unavailable or invalid; no conclusion can be drawn."]
+
+    lines += ["", "## Malware intelligence: URLhaus", ""]
+    try:
+        malware = urlhaus_summary(os.environ.get("URLHAUS_AUTH_KEY"))
+        if malware["status"] == "not configured":
+            lines.append("- Feed status: not configured; URLhaus requires an operator-provided abuse.ch Auth-Key stored as the GitHub Actions secret URLHAUS_AUTH_KEY.")
+        else:
+            lines.append(f"- Feed status: successful; recent URL indicators received: {malware['indicator_count']}.")
+            lines.append("- Safety: indicators are counted only. AEGIS does not print, resolve, visit, block, or download any listed URL or malware sample.")
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, UnicodeError):
+        failures.append("URLhaus: feed unavailable or invalid (details withheld).")
+        lines.append("- Feed status: unavailable or invalid; no conclusion can be drawn.")
+
+    lines += ["", "## AI-system threat intelligence: MITRE ATLAS", ""]
+    try:
+        atlas = atlas_summary()
+        lines.append(f"- Feed status: successful; latest ATLAS content version: {atlas['version']}; technique records counted: {atlas['technique_count']}.")
+        lines.append("- Source: https://atlas.mitre.org/ and https://github.com/mitre-atlas/atlas-data")
+        lines.append("- Scope: public adversary tactics and techniques targeting AI systems; this is threat knowledge, not detection of attacks against AEGIS.")
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, UnicodeError):
+        failures.append("MITRE ATLAS: feed unavailable or invalid (details withheld).")
+        lines.append("- Feed status: unavailable or invalid; no conclusion can be drawn.")
 
     lines += [
         "",
