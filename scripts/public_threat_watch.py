@@ -174,7 +174,7 @@ def main() -> int:
         "- Protect life: prioritize credible, actively exploited issues that could affect availability or user safety.",
         "- Prevent harm: do not run exploits, install suspect packages, retaliate, or make automatic production changes.",
         "- Act responsibly: preserve source links and uncertainty; require human review, tests, rollback planning, and explicit approval for changes.",
-        "- This is a six-hour scheduled feed check, not continuous real-time monitoring or an AI self-learning system.",
+        "- This is a three-hour scheduled feed check, not continuous real-time monitoring or an AI self-learning system.",
     ]
     lines += ["", "## AEGIS priority vulnerability watch", "",
         "This fixed watchlist is a triage aid, not proof that AEGIS or any connected device is affected.",
