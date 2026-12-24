@@ -1,6 +1,6 @@
-import json
-from io import BytesIO
 from unittest.mock import patch
+
+import httpx
 
 import pytest
 
@@ -13,28 +13,18 @@ from aegis.provider_adapter import (
 )
 
 
-class FakeResponse:
-    def __init__(self, payload):
-        self.payload = json.dumps(payload).encode()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def read(self):
-        return self.payload
-
-
 def test_inspect_posts_to_configured_aegis_endpoint():
-    response = FakeResponse({"decision": "ALLOW", "rule_id": "none", "reason": "No example rule matched."})
-    with patch("aegis.provider_adapter.urlopen", return_value=response) as mocked:
+    response = httpx.Response(
+        200,
+        json={"decision": "ALLOW", "rule_id": "none", "reason": "No example rule matched."},
+    )
+    with patch("aegis.provider_adapter.httpx.post", return_value=response) as mocked:
         result = inspect_text("hello", base_url="https://aegis.example", api_key="secret")
-    request = mocked.call_args.args[0]
-    assert request.full_url == "https://aegis.example/v1/inspect"
-    assert request.get_header("Authorization") == "Bearer secret"
-    assert json.loads(request.data) == {"text": "hello"}
+    args, kwargs = mocked.call_args
+    assert args[0] == "https://aegis.example/v1/inspect"
+    assert kwargs["headers"]["Authorization"] == "Bearer secret"
+    assert kwargs["json"] == {"text": "hello"}
+    assert kwargs["follow_redirects"] is False
     assert result.decision == "ALLOW"
 
 
@@ -44,14 +34,14 @@ def test_inspect_posts_to_configured_aegis_endpoint():
     ("REVIEW", AEGISReviewRequired),
 ])
 def test_require_allow_stops_non_allow_decisions(decision, error):
-    response = FakeResponse({"decision": decision, "rule_id": "test", "reason": "Stop"})
-    with patch("aegis.provider_adapter.urlopen", return_value=response):
+    response = httpx.Response(200, json={"decision": decision, "rule_id": "test", "reason": "Stop"})
+    with patch("aegis.provider_adapter.httpx.post", return_value=response):
         with pytest.raises(error):
             require_allow("request", base_url="https://aegis.example", api_key="secret")
 
 
 def test_service_failure_fails_closed():
-    with patch("aegis.provider_adapter.urlopen", side_effect=OSError("offline")):
+    with patch("aegis.provider_adapter.httpx.post", side_effect=httpx.ConnectError("offline")):
         with pytest.raises(AEGISAdapterError):
             require_allow("request", base_url="https://aegis.example", api_key="secret")
 
@@ -64,3 +54,11 @@ def test_rejects_non_https_remote_url():
 def test_rejects_empty_text():
     with pytest.raises(ValueError):
         inspect_text("", base_url="https://aegis.example", api_key="secret")
+
+
+def test_rejects_redirect_without_following_it():
+    response = httpx.Response(302, headers={"Location": "http://attacker.example/collect"})
+    with patch("aegis.provider_adapter.httpx.post", return_value=response) as mocked:
+        with pytest.raises(AEGISAdapterError):
+            inspect_text("request", base_url="https://aegis.example", api_key="secret")
+    assert mocked.call_args.kwargs["follow_redirects"] is False
