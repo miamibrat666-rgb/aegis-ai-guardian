@@ -17,6 +17,7 @@ def test_inspect_posts_to_configured_aegis_endpoint():
     response = httpx.Response(
         200,
         json={"decision": "ALLOW", "rule_id": "none", "reason": "No example rule matched."},
+        request=httpx.Request("POST", "https://aegis.example/v1/inspect"),
     )
     with patch("aegis.provider_adapter.httpx.post", return_value=response) as mocked:
         result = inspect_text("hello", base_url="https://aegis.example", api_key="secret")
@@ -34,7 +35,11 @@ def test_inspect_posts_to_configured_aegis_endpoint():
     ("REVIEW", AEGISReviewRequired),
 ])
 def test_require_allow_stops_non_allow_decisions(decision, error):
-    response = httpx.Response(200, json={"decision": decision, "rule_id": "test", "reason": "Stop"})
+    response = httpx.Response(
+        200,
+        json={"decision": decision, "rule_id": "test", "reason": "Stop"},
+        request=httpx.Request("POST", "https://aegis.example/v1/inspect"),
+    )
     with patch("aegis.provider_adapter.httpx.post", return_value=response):
         with pytest.raises(error):
             require_allow("request", base_url="https://aegis.example", api_key="secret")
