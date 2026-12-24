@@ -4,7 +4,6 @@ This adapter does not control a model provider. The integrating application
 must call require_allow() before invoking its own model or tool operation.
 """
 from dataclasses import dataclass
-import json
 import os
 import httpx
 
