@@ -57,7 +57,7 @@ def test_rejects_empty_text():
 
 
 def test_rejects_redirect_without_following_it():
-    response = httpx.Response(302, headers={"Location": "http://attacker.example/collect"})
+    response = httpx.Response(302, headers={"Location": "http://attacker.example/collect"}, request=httpx.Request("POST", "https://aegis.example/v1/inspect"))
     with patch("aegis.provider_adapter.httpx.post", return_value=response) as mocked:
         with pytest.raises(AEGISAdapterError):
             inspect_text("request", base_url="https://aegis.example", api_key="secret")
