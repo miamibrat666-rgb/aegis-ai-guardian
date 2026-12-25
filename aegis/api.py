@@ -140,8 +140,18 @@ _rate_events = {}
 
 # A critical-pattern match must not let a caller permanently isolate the shared
 # service. Hosted API requests block and log instead.
+def _state_dir() -> str:
+    """Return the configured state directory or a user-owned local state path.
+
+    Hosted deployments should set AEGIS_STATE_DIR to durable mounted storage.
+    The default avoids a world-writable shared temporary directory.
+    """
+    configured = os.getenv("AEGIS_STATE_DIR")
+    return configured if configured else str(Path.home() / ".local" / "state" / "aegis-state")
+
+
 _guardian = Guardian(
-    state_dir=os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
+    state_dir=_state_dir(),
     auto_isolate=False,
 )
 
@@ -500,7 +510,7 @@ def self_check(authorization: Optional[str] = Header(default=None, alias="Author
     rate_key = _authorize(authorization)
     _enforce_rate_limit(rate_key)
     return run_self_check(
-        os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"),
+        _state_dir(),
         api_key_configured=len(os.getenv("AEGIS_API_KEY", "")) >= 32,
     )
 
@@ -520,7 +530,7 @@ def self_repair(
     if not request.confirm or not repair_approval or not hmac.compare_digest(repair_approval, expected):
         raise HTTPException(status_code=403, detail="Explicit authorized repair approval required.")
     try:
-        result = repair_state_storage(os.getenv("AEGIS_STATE_DIR", "/tmp/aegis-state"))
+        result = repair_state_storage(_state_dir())
     except (OSError, RuntimeError):
         raise HTTPException(status_code=500, detail="The approved storage repair did not succeed.")
     return result

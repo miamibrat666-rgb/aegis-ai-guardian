@@ -4,10 +4,8 @@ This adapter does not control a model provider. The integrating application
 must call require_allow() before invoking its own model or tool operation.
 """
 from dataclasses import dataclass
-import json
 import os
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+import httpx
 
 
 class AEGISAdapterError(RuntimeError):
@@ -56,21 +54,20 @@ def inspect_text(
             or url.startswith("http://127.0.0.1")):
         raise AEGISAdapterError("AEGIS_API_URL must use HTTPS (HTTP is allowed only for localhost).")
 
-    payload = json.dumps({"text": text}).encode("utf-8")
-    request = Request(
-        url + "/v1/inspect",
-        data=payload,
-        headers={
-            "Authorization": "Bearer " + key,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
     try:
-        with urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+        response = httpx.post(
+            url + "/v1/inspect",
+            json={"text": text},
+            headers={
+                "Authorization": "Bearer " + key,
+                "Accept": "application/json",
+            },
+            timeout=timeout,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
         raise AEGISAdapterError("AEGIS inspection failed; protected operation must not proceed.") from exc
 
     if not isinstance(data, dict):
