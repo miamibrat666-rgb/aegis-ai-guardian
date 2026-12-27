@@ -186,3 +186,51 @@ def test_monitor_api_rejects_raw_log_fields(monkeypatch):
         headers={"Authorization": "Bearer " + "n" * 40, "X-AEGIS-Source-Token": "q" * 40},
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("event_type", "severity", "category"),
+    [
+        ("web_shell_detected", "CRITICAL", "web_shell_detection"),
+        ("credential_material_exposure", "CRITICAL", "credential_material_exposure"),
+        ("suspicious_outbound_traffic", "HIGH", "suspicious_outbound_traffic"),
+        ("security_control_disabled", "HIGH", "security_control_disabled"),
+        ("high_volume_automated_activity", "HIGH", "high_volume_automated_activity"),
+    ],
+)
+def test_current_government_threat_patterns_create_advisory_only_alerts(event_type, severity, category):
+    result = ReadOnlyMonitor().ingest(_event("threat-pattern-001", event_type))
+    alert = result["alert"]
+    assert alert["severity"] == severity
+    assert alert["category"] == category
+    assert alert["requires_human_review"] is True
+    assert alert["automatic_action"] is False
+
+
+def test_identity_privilege_change_creates_human_review_advisory():
+    alert = ReadOnlyMonitor().ingest(_event("identity-change-001", "identity_privilege_change"))["alert"]
+    assert alert["severity"] == "HIGH"
+    assert alert["category"] == "identity_privilege_change"
+    assert alert["requires_human_review"] is True
+    assert alert["automatic_action"] is False
+
+
+def test_new_threat_event_types_reject_unrecognized_values():
+    with pytest.raises(ValueError):
+        _event("unknown-threat-001", "remote_command_execution")
+
+
+@pytest.mark.parametrize(
+    ("event_type", "severity", "category"),
+    [
+        ("web_server_process_anomaly", "CRITICAL", "web_server_process_anomaly"),
+        ("unpatched_critical_asset", "CRITICAL", "unpatched_critical_asset"),
+        ("lateral_movement_indicator", "HIGH", "lateral_movement_indicator"),
+    ],
+)
+def test_iis_worm_and_exploited_asset_indicators_are_advisory(event_type, severity, category):
+    alert = ReadOnlyMonitor().ingest(_event("iis-worm-pattern-001", event_type))["alert"]
+    assert alert["severity"] == severity
+    assert alert["category"] == category
+    assert alert["requires_human_review"] is True
+    assert alert["automatic_action"] is False

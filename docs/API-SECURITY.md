@@ -47,3 +47,33 @@ text explicitly submitted by an authorized integrating client.
 In the Render service environment, set `AEGIS_API_KEY` to a randomly generated
 secret with at least 32 characters. Keep it private and rotate it if exposed.
 For a custom hostname, set `AEGIS_ALLOWED_HOSTS` to include that exact host.
+
+
+## Government-threat coverage update (advisory event types)
+
+The read-only monitor accepts additional normalized event categories reported by
+an authorized endpoint, identity, network, or application security connector:
+
+- `web_shell_detected`: possible web-shell persistence on a web server.
+- `credential_material_exposure`: possible exposure of application keys, machine keys,
+  tokens, or other credential material. Do not submit the secret itself.
+- `suspicious_outbound_traffic`: unusual egress that may warrant exfiltration review.
+- `security_control_disabled`: endpoint protection, logging, or another security control
+  reported disabled or tampered with.
+- `high_volume_automated_activity`: bursts of automation that may indicate agentic intrusion.
+
+These categories improve alert vocabulary and correlation; they do not detect these
+conditions by themselves. A separately authorized telemetry connector must make the
+observation and submit only bounded metadata. AEGIS does not scan IIS, inspect machines,
+collect memory, ingest raw logs, identify an attacker, block traffic, rotate credentials,
+or execute containment. Alerts remain advisory, require human review, and set
+`automatic_action=false`. Test with synthetic events only.
+
+
+Additional current-campaign categories include `web_server_process_anomaly`
+(for suspicious web-server worker behavior), `unpatched_critical_asset` (from an
+approved vulnerability inventory source), and `lateral_movement_indicator`.
+They are advisory indicators, not proof of compromise. AEGIS does not determine
+whether a specific IIS/.NET server is vulnerable unless an authorized inventory
+connector supplies that finding. Operators must use vendor patch guidance and
+approved incident-response procedures; AEGIS does not patch or reboot systems.
