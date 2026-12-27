@@ -97,8 +97,15 @@ def test_alert_listing_is_bounded_and_advisory_only():
 
 def test_monitor_api_requires_bearer_token(monkeypatch):
     monkeypatch.delenv("AEGIS_API_KEY", raising=False)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "p" * 40 + '"}')
     client = TestClient(api.app)
-    response = client.get("/v1/monitor/alerts")
+    response = client.get(
+        "/v1/monitor/alerts",
+        headers={
+            "X-AEGIS-Source-ID": "connector-a",
+            "X-AEGIS-Source-Token": "p" * 40,
+        },
+    )
     assert response.status_code == 503
 
 
@@ -119,9 +126,11 @@ def test_monitor_api_ingests_and_lists_alerts(monkeypatch):
     posted = client.post("/v1/monitor/events", json=event, headers=headers)
     assert posted.status_code == 200
     assert posted.json()["alert"]["severity"] == "HIGH"
-    listed = client.get("/v1/monitor/alerts", headers=headers)
+    alert_headers = {**headers, "X-AEGIS-Source-ID": "connector-a"}
+    listed = client.get("/v1/monitor/alerts", headers=alert_headers)
     assert listed.status_code == 200
     assert listed.json()["count"] == 1
+    assert listed.json()["scope"] == "connector-a"
     assert listed.json()["automatic_actions"] is False
 
 
@@ -184,5 +193,66 @@ def test_monitor_api_rejects_raw_log_fields(monkeypatch):
         "/v1/monitor/events",
         json=event,
         headers={"Authorization": "Bearer " + "n" * 40, "X-AEGIS-Source-Token": "q" * 40},
+    )
+    assert response.status_code == 422
+
+
+
+def test_monitor_alert_listing_is_source_isolated(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "s" * 40)
+    monkeypatch.setenv(
+        "AEGIS_MONITOR_SOURCE_KEYS",
+        '{"connector-a":"' + "a" * 40 + '","connector-b":"' + "b" * 40 + '"}',
+    )
+    monitor = ReadOnlyMonitor()
+    monkeypatch.setattr(api, "_monitor", monitor)
+    client = TestClient(api.app)
+    now = datetime.now(timezone.utc)
+    monitor.ingest(_event("scope-event-a1", "malware_detected", now))
+    event_b = _event("scope-event-b1", "malware_detected", now).model_copy(
+        update={"source_id": "connector-b", "asset_ref": "asset-ref-02"}
+    )
+    monitor.ingest(event_b)
+
+    headers_a = {
+        "Authorization": "Bearer " + "s" * 40,
+        "X-AEGIS-Source-ID": "connector-a",
+        "X-AEGIS-Source-Token": "a" * 40,
+    }
+    headers_b = {
+        "Authorization": "Bearer " + "s" * 40,
+        "X-AEGIS-Source-ID": "connector-b",
+        "X-AEGIS-Source-Token": "b" * 40,
+    }
+    result_a = client.get("/v1/monitor/alerts", headers=headers_a)
+    result_b = client.get("/v1/monitor/alerts", headers=headers_b)
+    assert result_a.status_code == 200
+    assert result_b.status_code == 200
+    assert {item["source_id"] for item in result_a.json()["items"]} == {"connector-a"}
+    assert {item["source_id"] for item in result_b.json()["items"]} == {"connector-b"}
+
+
+def test_monitor_alert_listing_rejects_wrong_source_token(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "v" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "w" * 40 + '"}')
+    client = TestClient(api.app)
+    response = client.get(
+        "/v1/monitor/alerts",
+        headers={
+            "Authorization": "Bearer " + "v" * 40,
+            "X-AEGIS-Source-ID": "connector-a",
+            "X-AEGIS-Source-Token": "wrong",
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_monitor_alert_listing_requires_source_identity(monkeypatch):
+    monkeypatch.setenv("AEGIS_API_KEY", "x" * 40)
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "y" * 40 + '"}')
+    client = TestClient(api.app)
+    response = client.get(
+        "/v1/monitor/alerts",
+        headers={"Authorization": "Bearer " + "x" * 40},
     )
     assert response.status_code == 422

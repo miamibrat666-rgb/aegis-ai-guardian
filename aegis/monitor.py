@@ -181,14 +181,25 @@ class ReadOnlyMonitor:
             created_at=now,
         )
 
-    def list_alerts(self, limit=100) -> dict:
+    def list_alerts(self, limit=100, source_id=None) -> dict:
+        """Return bounded alerts, optionally restricted to one authenticated source."""
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
+        if source_id is not None and (
+            not isinstance(source_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9._:-]{2,64}", source_id)
+        ):
+            raise ValueError("source_id must be a valid source identifier")
         with self._lock:
-            items = list(self._alerts)[-limit:][::-1]
+            scoped = [
+                alert for alert in self._alerts
+                if source_id is None or alert.source_id == source_id
+            ]
+            items = scoped[-limit:][::-1]
         return {
             "count": len(items),
             "retention": "in_memory_only",
+            "scope": source_id if source_id is not None else "all_sources_internal",
             "automatic_actions": False,
             "items": [item.model_dump(mode="json") for item in items],
         }

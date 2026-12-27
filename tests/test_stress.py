@@ -75,7 +75,14 @@ def test_api_returns_security_headers_during_normal_and_error_responses(monkeypa
         api._rate_events.clear()
     client = TestClient(api.app)
     ok = client.get("/healthz")
-    denied = client.get("/v1/monitor/alerts")
+    monkeypatch.setenv("AEGIS_MONITOR_SOURCE_KEYS", '{"connector-a":"' + "t" * 40 + '"}')
+    denied = client.get(
+        "/v1/monitor/alerts",
+        headers={
+            "X-AEGIS-Source-ID": "connector-a",
+            "X-AEGIS-Source-Token": "wrong",
+        },
+    )
     for response in (ok, denied):
         assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["x-frame-options"] == "DENY"
