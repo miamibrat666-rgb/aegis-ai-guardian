@@ -1,0 +1,66 @@
+name: AEGIS ghost-environment release gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# The ghost environment is an ephemeral GitHub-hosted runner. It receives no
+# production credentials and must use synthetic fixtures only.
+permissions:
+  contents: read
+
+concurrency:
+  group: aegis-ghost-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ghost-validation:
+    name: Ghost environment — regression, dependency, and safety checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      AEGIS_GHOST_ENVIRONMENT: "1"
+      AEGIS_TEST_MODE: "1"
+    steps:
+      - name: Check out proposed change
+        uses: actions/checkout@v4
+
+      - name: Set up isolated Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install project dependencies in runner
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run complete regression and safety suite
+        run: python -m pytest -q
+
+      - name: Run dependency vulnerability audit
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r requirements.txt --format json --output ghost-pip-audit.json
+
+      - name: Preserve ghost test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-ghost-evidence-${{ github.run_id }}
+          path: |
+            ghost-pip-audit.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Confirm ghost-only execution marker
+        run: |
+          python - <<'PY'
+          import os
+          assert os.environ.get("AEGIS_GHOST_ENVIRONMENT") == "1"
+          assert os.environ.get("AEGIS_TEST_MODE") == "1"
+          print("Ghost environment markers verified.")
+          PY
