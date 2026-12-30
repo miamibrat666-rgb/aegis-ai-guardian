@@ -12,14 +12,21 @@ The API now defaults to a user-owned path under `~/.local/state/aegis-state`. De
 
 The provider adapter validates that remote endpoints use HTTPS and permits plain HTTP only for loopback. Bandit nevertheless flags `urllib.request.urlopen` because its URL-handler behavior is broad.
 
-The adapter now uses the already-required `httpx` dependency, checks HTTP status, and explicitly disables redirects. This prevents an inspection request carrying an authorization header from being transparently redirected to a different origin. Transport and response failures continue to fail closed.
+The adapter uses the existing `httpx` dependency, explicitly disables redirects, requests identity encoding, and reads the response through the raw streaming interface. It rejects any non-identity content encoding and enforces a 64 KB response-body limit before JSON parsing. Both the declared content length and the actual streamed byte count are checked. Transport, status, malformed JSON, encoding, and size-limit failures continue to fail closed.
+
+## HTTPX advisory mitigation note
+
+Public records published in December 2026 describe resource-exhaustion risks involving response decompression and long content-encoding chains in HTTPX. The available advisory records do not identify a package ecosystem or a confirmed upstream patched release. A dependency pin alone would therefore be speculative.
+
+The adapter-level mitigation above avoids automatic response decompression for this request path and rejects encoded responses. It is defense in depth, not proof that every HTTPX use in the application is unaffected or that the upstream library is patched. Re-check the upstream advisories and resolved dependency inventory when a package-specific fixed version is published. Other HTTPX call sites must be reviewed separately.
 
 ## Validation
 
 The regression tests cover:
 - user-scoped default state location and explicit `AEGIS_STATE_DIR` override;
-- adapter request URL, bearer header, JSON payload, and disabled redirects;
-- redirect and transport failures stopping the protected operation.
+- adapter request URL, bearer header, JSON payload, identity encoding, and disabled redirects;
+- redirect, transport, compressed-response, malformed-length, declared-size, and streamed-size failures stopping the protected operation;
+- fail-closed behavior for non-ALLOW decisions.
 
 Run locally:
 

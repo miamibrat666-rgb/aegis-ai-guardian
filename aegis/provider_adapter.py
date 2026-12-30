@@ -4,8 +4,13 @@ This adapter does not control a model provider. The integrating application
 must call require_allow() before invoking its own model or tool operation.
 """
 from dataclasses import dataclass
+import json
 import os
+
 import httpx
+
+
+MAX_INSPECTION_RESPONSE_BYTES = 64 * 1024
 
 
 class AEGISAdapterError(RuntimeError):
@@ -38,6 +43,8 @@ def inspect_text(
 
     Configure AEGIS_API_URL and AEGIS_API_KEY in the integrating application's
     secret manager. Text is transmitted to the configured AEGIS service.
+    The response is read as raw bytes, without HTTP content decompression, and
+    is limited to MAX_INSPECTION_RESPONSE_BYTES before JSON parsing.
     """
     if not isinstance(text, str) or not text:
         raise ValueError("text must be a non-empty string")
@@ -55,18 +62,46 @@ def inspect_text(
         raise AEGISAdapterError("AEGIS_API_URL must use HTTPS (HTTP is allowed only for localhost).")
 
     try:
-        response = httpx.post(
+        with httpx.stream(
+            "POST",
             url + "/v1/inspect",
             json={"text": text},
             headers={
                 "Authorization": "Bearer " + key,
                 "Accept": "application/json",
+                "Accept-Encoding": "identity",
             },
             timeout=timeout,
             follow_redirects=False,
-        )
-        response.raise_for_status()
-        data = response.json()
+        ) as response:
+            response.raise_for_status()
+
+            content_encoding = response.headers.get("content-encoding", "identity")
+            if content_encoding.strip().lower() not in {"", "identity"}:
+                raise AEGISAdapterError(
+                    "AEGIS returned an encoded response; protected operation must not proceed."
+                )
+
+            content_length = response.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    declared_length = int(content_length)
+                except (TypeError, ValueError) as exc:
+                    raise AEGISAdapterError("AEGIS returned an invalid response length.") from exc
+                if declared_length < 0 or declared_length > MAX_INSPECTION_RESPONSE_BYTES:
+                    raise AEGISAdapterError(
+                        "AEGIS response exceeds the 64 KB limit; protected operation must not proceed."
+                    )
+
+            body = bytearray()
+            for chunk in response.iter_raw():
+                if len(body) + len(chunk) > MAX_INSPECTION_RESPONSE_BYTES:
+                    raise AEGISAdapterError(
+                        "AEGIS response exceeds the 64 KB limit; protected operation must not proceed."
+                    )
+                body.extend(chunk)
+
+        data = json.loads(bytes(body))
     except (httpx.HTTPError, ValueError) as exc:
         raise AEGISAdapterError("AEGIS inspection failed; protected operation must not proceed.") from exc
 
