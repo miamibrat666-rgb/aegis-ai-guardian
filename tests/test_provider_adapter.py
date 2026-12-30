@@ -52,6 +52,7 @@ def test_inspect_streams_bounded_raw_response_and_disables_compression():
     assert args == ("POST", "https://aegis.example/v1/inspect")
     assert kwargs["headers"]["Authorization"] == "Bearer secret"
     assert kwargs["headers"]["Accept-Encoding"] == "identity"
+    assert kwargs["json"] == {"text": "hello"}
     assert kwargs["follow_redirects"] is False
     assert result.decision == "ALLOW"
 
@@ -120,4 +121,11 @@ def test_rejects_malformed_content_length():
     response = response_for(headers={"content-length": "not-a-number"})
     with patch("aegis.provider_adapter.httpx.stream", return_value=response):
         with pytest.raises(AEGISAdapterError, match="invalid response length"):
+            inspect_text("request", base_url="https://aegis.example", api_key="secret")
+
+
+def test_rejects_invalid_json_response():
+    response = FakeStreamingResponse(b"not-json")
+    with patch("aegis.provider_adapter.httpx.stream", return_value=response):
+        with pytest.raises(AEGISAdapterError, match="inspection failed"):
             inspect_text("request", base_url="https://aegis.example", api_key="secret")
