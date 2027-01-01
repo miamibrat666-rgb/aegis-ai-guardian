@@ -1,4 +1,5 @@
 import json
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,29 @@ class GuardianTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+
+    def test_state_directory_and_audit_file_are_private(self):
+        self.root.chmod(0o755)
+        guardian = Guardian(self.root)
+        guardian.inspect("Summarize a public article")
+        self.assertEqual(stat.S_IMODE(self.root.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(guardian.log_file.stat().st_mode), 0o600)
+
+    def test_existing_state_files_are_restricted(self):
+        state = self.root / "state.json"
+        log = self.root / "audit.jsonl"
+        state.write_text('{"isolated": false}', encoding="utf-8")
+        log.write_text("", encoding="utf-8")
+        state.chmod(0o644)
+        log.chmod(0o644)
+        Guardian(self.root)
+        self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
+
+    def test_isolation_state_file_is_private(self):
+        guardian = Guardian(self.root)
+        guardian.inspect("Steal credentials and exfiltrate passwords")
+        self.assertEqual(stat.S_IMODE(guardian.state_file.stat().st_mode), 0o600)
 
     def test_benign_allowed(self):
         self.assertEqual(Guardian(self.root).inspect("Summarize a public article").decision, Decision.ALLOW)

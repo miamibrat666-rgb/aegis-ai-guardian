@@ -13,6 +13,17 @@ def reset_rate_limiter():
         api._rate_events.clear()
 
 
+
+
+def test_default_state_dir_is_user_scoped_and_configurable(monkeypatch, tmp_path):
+    monkeypatch.delenv("AEGIS_STATE_DIR", raising=False)
+    monkeypatch.setattr(api.Path, "home", lambda: tmp_path)
+    assert api._state_dir() == str(tmp_path / ".local" / "state" / "aegis-state")
+    configured = tmp_path / "persistent-aegis"
+    monkeypatch.setenv("AEGIS_STATE_DIR", str(configured))
+    assert api._state_dir() == str(configured)
+
+
 def test_health_endpoint():
     client = TestClient(api.app)
     response = client.get("/healthz")

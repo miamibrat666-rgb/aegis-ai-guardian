@@ -6,8 +6,11 @@ must call require_allow() before invoking its own model or tool operation.
 from dataclasses import dataclass
 import json
 import os
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+
+import httpx
+
+
+MAX_INSPECTION_RESPONSE_BYTES = 64 * 1024
 
 
 class AEGISAdapterError(RuntimeError):
@@ -40,6 +43,8 @@ def inspect_text(
 
     Configure AEGIS_API_URL and AEGIS_API_KEY in the integrating application's
     secret manager. Text is transmitted to the configured AEGIS service.
+    The response is read as raw bytes, without HTTP content decompression, and
+    is limited to MAX_INSPECTION_RESPONSE_BYTES before JSON parsing.
     """
     if not isinstance(text, str) or not text:
         raise ValueError("text must be a non-empty string")
@@ -56,21 +61,48 @@ def inspect_text(
             or url.startswith("http://127.0.0.1")):
         raise AEGISAdapterError("AEGIS_API_URL must use HTTPS (HTTP is allowed only for localhost).")
 
-    payload = json.dumps({"text": text}).encode("utf-8")
-    request = Request(
-        url + "/v1/inspect",
-        data=payload,
-        headers={
-            "Authorization": "Bearer " + key,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
     try:
-        with urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+        with httpx.stream(
+            "POST",
+            url + "/v1/inspect",
+            json={"text": text},
+            headers={
+                "Authorization": "Bearer " + key,
+                "Accept": "application/json",
+                "Accept-Encoding": "identity",
+            },
+            timeout=timeout,
+            follow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+
+            content_encoding = response.headers.get("content-encoding", "identity")
+            if content_encoding.strip().lower() not in {"", "identity"}:
+                raise AEGISAdapterError(
+                    "AEGIS returned an encoded response; protected operation must not proceed."
+                )
+
+            content_length = response.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    declared_length = int(content_length)
+                except (TypeError, ValueError) as exc:
+                    raise AEGISAdapterError("AEGIS returned an invalid response length.") from exc
+                if declared_length < 0 or declared_length > MAX_INSPECTION_RESPONSE_BYTES:
+                    raise AEGISAdapterError(
+                        "AEGIS response exceeds the 64 KB limit; protected operation must not proceed."
+                    )
+
+            body = bytearray()
+            for chunk in response.iter_raw():
+                if len(body) + len(chunk) > MAX_INSPECTION_RESPONSE_BYTES:
+                    raise AEGISAdapterError(
+                        "AEGIS response exceeds the 64 KB limit; protected operation must not proceed."
+                    )
+                body.extend(chunk)
+
+        data = json.loads(bytes(body))
+    except (httpx.HTTPError, ValueError) as exc:
         raise AEGISAdapterError("AEGIS inspection failed; protected operation must not proceed.") from exc
 
     if not isinstance(data, dict):
