@@ -85,7 +85,7 @@ class Guardian:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as stream:
                 fd = -1
-                stream.write(json.dumps(record, sort_keys=True) + "\\n")
+                stream.write(json.dumps(record, sort_keys=True) + "\n")
         finally:
             if fd >= 0:
                 os.close(fd)
