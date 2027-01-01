@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -34,10 +35,18 @@ class Guardian:
 
     def __init__(self, state_dir=".aegis", auto_isolate=True):
         self.state_dir = Path(state_dir)
-        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # State and audit records can affect security decisions. Keep the
+        # directory private even when it already existed with broad permissions.
+        self.state_dir.chmod(0o700)
         self.auto_isolate = bool(auto_isolate)
         self.state_file = self.state_dir / "state.json"
         self.log_file = self.state_dir / "audit.jsonl"
+        for path in (self.state_file, self.log_file):
+            try:
+                path.chmod(0o600)
+            except FileNotFoundError:
+                pass
 
     def _isolated(self):
         try:
@@ -50,7 +59,16 @@ class Guardian:
     def _set_isolated(self, reason):
         payload = {"isolated": True, "reason": reason, "updated_at": datetime.now(timezone.utc).isoformat()}
         temp = self.state_file.with_suffix(".tmp")
-        temp.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(temp, flags, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                fd = -1
+                stream.write(json.dumps(payload, sort_keys=True))
+        finally:
+            if fd >= 0:
+                os.close(fd)
         temp.replace(self.state_file)
 
     def _log(self, text, result):
@@ -61,8 +79,16 @@ class Guardian:
             "reason": result.reason,
             "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         }
-        with self.log_file.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, sort_keys=True) + "\n")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self.log_file, flags, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                fd = -1
+                stream.write(json.dumps(record, sort_keys=True) + "\\n")
+        finally:
+            if fd >= 0:
+                os.close(fd)
 
     def inspect(self, text):
         if not isinstance(text, str):
