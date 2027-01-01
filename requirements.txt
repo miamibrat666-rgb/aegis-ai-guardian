@@ -1,7 +1,6 @@
-# Starlette security floor for the December 2026 advisories.
-# Keep this compatible with FastAPI; review this floor when upgrading FastAPI.
-starlette>=1.11.2,<2
-fastapi>=0.163.2,<1
+# FastAPI selects its compatible Starlette dependency; do not pin Starlette separately.
+# CI verifies that the resolved Starlette version meets the security floor.
+fastapi>=0.168.4,<1
 uvicorn[standard]>=0.30,<1
 httpx>=0.27,<1
 pytest>=9.0.3,<10
